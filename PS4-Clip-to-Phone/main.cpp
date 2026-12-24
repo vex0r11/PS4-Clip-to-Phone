@@ -1,5 +1,6 @@
- extern "C" {
+extern "C" {
 #include "libjbc/jailbreak.h"
+#include "qrcodegen.h"
 }
 
 #include <stdio.h>
@@ -10,6 +11,8 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <netdb.h>
 #include <thread>
 #include <string>
 #include <vector>
@@ -30,6 +33,25 @@ void unlockSandbox() {
     cred.cdir = cred.rdir;
     cred.jdir = cred.rdir;
     jbc_set_cred(&cred);
+}
+
+std::string getPS4IP() {
+    struct ifaddrs *ifaddr, *ifa;
+    char host[NI_MAXHOST];
+    std::string ip = "192.168.1.100";
+    if (getifaddrs(&ifaddr) == -1) return ip;
+    for (ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) {
+        if (ifa->ifa_addr == NULL) continue;
+        if (ifa->ifa_addr->sa_family == AF_INET) {
+            int s = getnameinfo(ifa->ifa_addr, sizeof(struct sockaddr_in), host, NI_MAXHOST, NULL, 0, NI_NUMERICHOST);
+            if (s == 0 && strcmp(host, "127.0.0.1") != 0 && strncmp(host, "169.254", 7) != 0) {
+                ip = host;
+                break;
+            }
+        }
+    }
+    freeifaddrs(ifaddr);
+    return ip;
 }
 
 bool isMediaFile(std::string name) {
@@ -102,7 +124,7 @@ void runWebServer() {
 
             std::string cards;
             if (media.empty()) {
-                cards = "<div class='card'><div class='info'><div class='name'>No clips or screenshots found</div><div class='path'>Checked /user/av_contents/photo and video.</div></div></div>";
+                cards = "<div class='card'><div class='info'><div class='name'>No clips or screenshots found</div><div class='path'>Make sure GoldHEN is active and captures exist in Capture Gallery.</div></div></div>";
             } else {
                 for (const auto& p : media) {
                     std::string fn = p.substr(p.find_last_of('/') + 1);
@@ -128,28 +150,63 @@ int main() {
     std::thread serverThread(runWebServer);
     serverThread.detach();
 
+    // Gjej IP-ne e PS4 dhe gjenero QR Code per http://IP:8080
+    std::string url = "http://" + getPS4IP() + ":8080";
+    uint8_t qrcode[qrcodegen_BUFFER_LEN_MAX];
+    uint8_t tempBuffer[qrcodegen_BUFFER_LEN_MAX];
+    bool ok = qrcodegen_encodeText(url.c_str(), tempBuffer, qrcode, qrcodegen_Ecc_LOW,
+                                   qrcodegen_VERSION_MIN, qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true);
+
     SDL_Init(SDL_INIT_VIDEO);
     SDL_Window* window = SDL_CreateWindow("PS4-Clip-to-Phone", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1920, 1080, SDL_WINDOW_FULLSCREEN);
     SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
 
     while (true) {
+        // Sfond blu e erret PS4
         SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
         SDL_RenderClear(renderer);
 
-        SDL_Rect box = {410, 220, 1100, 640};
+        // Paneli kryesor ne qender
+        SDL_Rect box = {410, 180, 1100, 720};
         SDL_SetRenderDrawColor(renderer, 30, 41, 59, 255);
         SDL_RenderFillRect(renderer, &box);
 
-        SDL_Rect status = {410, 220, 1100, 55};
+        // Shiriti i gjelber lart (Status: Ready to Scan)
+        SDL_Rect status = {410, 180, 1100, 50};
         SDL_SetRenderDrawColor(renderer, 34, 197, 94, 255);
         SDL_RenderFillRect(renderer, &status);
 
-        SDL_Rect playBox = {860, 440, 200, 140};
-        SDL_SetRenderDrawColor(renderer, 14, 165, 233, 255);
-        SDL_RenderFillRect(renderer, &playBox);
+        // Vizato QR Code ne qender te panelit (ne vend te katrorit te kalter)
+        if (ok) {
+            int qrSize = qrcodegen_getSize(qrcode);
+            int scale = 14; // Madhësia e çdo katrori të QR-së në piksel
+            int totalPx = qrSize * scale;
+            int quietZone = 28; // Korniza e bardhe rreth QR-se qe kamera e iPhone ta lexoje menjehere
+
+            int startX = 960 - (totalPx / 2);
+            int startY = 560 - (totalPx / 2);
+
+            // Sfondi i bardhe i QR Code
+            SDL_Rect whiteBg = {startX - quietZone, startY - quietZone, totalPx + quietZone * 2, totalPx + quietZone * 2};
+            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+            SDL_RenderFillRect(renderer, &whiteBg);
+
+            // Katrorët e zinj të QR Code
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            for (int y = 0; y < qrSize; y++) {
+                for (int x = 0; x < qrSize; x++) {
+                    if (qrcodegen_getModule(qrcode, x, y)) {
+                        SDL_Rect mod = {startX + x * scale, startY + y * scale, scale, scale};
+                        SDL_RenderFillRect(renderer, &mod);
+                    }
+                }
+            }
+        }
 
         SDL_RenderPresent(renderer);
         SDL_Delay(50);
     }
     return 0;
 }
+ 
+ 

@@ -7,36 +7,71 @@ const char* HTML_INDEX = R"rawliteral(
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PS4-Clip-to-Phone</title>
+    <title>PS4-Clip-to-Phone v1.10</title>
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #090d16; color: #f8fafc; margin: 0; padding: 20px; text-align: center; }
-        .header { background: linear-gradient(135deg, #1d4ed8, #0ea5e9); padding: 22px; border-radius: 16px; margin: 0 auto 20px; max-width: 480px; box-shadow: 0 4px 20px rgba(14,165,233,0.3); }
-        h1 { margin: 0; font-size: 24px; letter-spacing: 0.5px; }
-        p { color: #e2e8f0; font-size: 14px; margin-top: 6px; }
-        .badge { display: inline-block; background: #22c55e; color: #052e16; font-weight: bold; padding: 4px 12px; border-radius: 99px; font-size: 12px; margin-top: 8px; }
-        .search { width: 100%; max-width: 480px; padding: 12px 15px; margin-bottom: 15px; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #fff; font-size: 14px; box-sizing: border-box; }
-        .card { background: #1e293b; border-radius: 12px; padding: 15px; margin: 12px auto; max-width: 480px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
-        .info { text-align: left; max-width: 68%; }
+        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #090d16; color: #f8fafc; margin: 0; padding: 16px; text-align: center; }
+        .header { background: linear-gradient(135deg, #1d4ed8, #0ea5e9); padding: 20px; border-radius: 16px; margin: 0 auto 16px; max-width: 520px; box-shadow: 0 4px 20px rgba(14,165,233,0.3); }
+        h1 { margin: 0; font-size: 22px; }
+        p { color: #e2e8f0; font-size: 13px; margin: 5px 0 0; }
+        .badge { display: inline-block; background: #22c55e; color: #052e16; font-weight: bold; padding: 4px 12px; border-radius: 99px; font-size: 11px; margin-top: 8px; }
+        .controls { max-width: 520px; margin: 0 auto 14px; }
+        .search { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #fff; font-size: 14px; box-sizing: border-box; margin-bottom: 10px; }
+        .tabs { display: flex; gap: 8px; justify-content: center; }
+        .tab { flex: 1; padding: 9px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #cbd5e1; font-weight: 600; font-size: 13px; cursor: pointer; }
+        .tab.active { background: #0ea5e9; color: #090d16; border-color: #0ea5e9; }
+        .card { background: #1e293b; border-radius: 14px; padding: 14px; margin: 12px auto; max-width: 520px; border: 1px solid #334155; text-align: left; }
+        .top-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        .info { max-width: 65%; }
         .name { font-weight: 600; font-size: 14px; word-break: break-all; color: #f1f5f9; }
-        .path { font-size: 11px; color: #94a3b8; margin-top: 4px; }
-        .btn { background: #22c55e; color: #052e16; padding: 10px 18px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 13px; }
-        .btn:active { background: #16a34a; }
+        .meta { font-size: 11px; color: #38bdf8; margin-top: 4px; font-weight: 500; }
+        .actions { display: flex; gap: 6px; }
+        .btn { background: #22c55e; color: #052e16; padding: 9px 14px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 12px; border: none; cursor: pointer; }
+        .btn-prev { background: #334155; color: #f8fafc; }
+        .preview-box { margin-top: 12px; display: none; border-radius: 10px; overflow: hidden; background: #000; }
+        video, img { width: 100%; max-height: 280px; display: block; object-fit: contain; }
     </style>
 </head>
 <body>
     <div class="header">
-        <h1>🎮 PS4-Clip-to-Phone</h1>
-        <p>Wireless Media & Clip Transfer for Jailbroken PS4</p>
-        <span class="badge">● CONNECTED TO PS4</span>
+        <h1>🎮 PS4-Clip-to-Phone <small>v1.10</small></h1>
+        <p>By vex0r11 • Wireless PS4 Media Hub</p>
+        <span class="badge">● {{COUNT}} FILES READY</span>
     </div>
-    <input type="text" class="search" id="searchBox" onkeyup="filterList()" placeholder="Search clips or screenshots...">
+    <div class="controls">
+        <input type="text" class="search" id="searchBox" onkeyup="applyFilter()" placeholder="Search clips or screenshots...">
+        <div class="tabs">
+            <button class="tab active" onclick="setType('all', this)">All</button>
+            <button class="tab" onclick="setType('video', this)">🎬 Videos</button>
+            <button class="tab" onclick="setType('photo', this)">📸 Photos</button>
+        </div>
+    </div>
     <div id="list">{{FILE_LIST}}</div>
     <script>
-        function filterList() {
+        let currentType = 'all';
+        function setType(type, el) {
+            currentType = type;
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            el.classList.add('active');
+            applyFilter();
+        }
+        function applyFilter() {
             let q = document.getElementById('searchBox').value.toLowerCase();
-            let cards = document.getElementsByClassName('card');
-            for (let c of cards) {
-                c.style.display = c.innerText.toLowerCase().includes(q) ? 'flex' : 'none';
+            document.querySelectorAll('.card').forEach(c => {
+                let matchText = c.innerText.toLowerCase().includes(q);
+                let matchType = (currentType === 'all') || (c.dataset.type === currentType);
+                c.style.display = (matchText && matchType) ? 'block' : 'none';
+            });
+        }
+        function togglePreview(id, url, isVideo) {
+            let box = document.getElementById('prev-' + id);
+            if (box.style.display === 'block') {
+                box.style.display = 'none';
+                box.innerHTML = '';
+            } else {
+                box.style.display = 'block';
+                box.innerHTML = isVideo
+                    ? '<video controls playsinline autoplay src="' + url + '"></video>'
+                    : '<img src="' + url + '" />';
             }
         }
     </script>

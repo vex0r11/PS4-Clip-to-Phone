@@ -1,4 +1,4 @@
-#include <stdio.h>
+ #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <dirent.h>
@@ -9,10 +9,13 @@
 #include <thread>
 #include <string>
 #include <vector>
+#include <sstream>
 #include <SDL2/SDL.h>
 #include "web_ui.h"
 
 #define PORT 8080
+
+std::stringstream debugLogStream;
 
 std::vector<std::string> scanMediaFiles(const char* basePath) {
     std::vector<std::string> files;

@@ -1,4 +1,4 @@
-name: Build PS4 PKG
+ name: Build PS4 PKG
 
 on:
   push:
@@ -25,10 +25,18 @@ jobs:
           LINK_DIR=$(dirname $(sudo find /opt/OpenOrbis -name "link.x" | head -n 1))
           echo "OO_PS4_TOOLCHAIN=$LINK_DIR" >> $GITHUB_ENV
 
-      - name: Build PKG
+      - name: Build PKG with SDL2
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
         run: |
+          SDL_SAMPLE=$(find "$OO_PS4_TOOLCHAIN/samples" -maxdepth 2 -iname "*sdl*" | head -n 1)
+          if [ -n "$SDL_SAMPLE" ]; then
+            cp "$SDL_SAMPLE/Makefile" Makefile
+            cp -rn "$SDL_SAMPLE/sce_module/"* sce_module/ 2>/dev/null || true
+          fi
+          sed -i 's/OpenOrbis.*/PS4 Clip-to-Phone/g' Makefile
+          sed -i 's/BREW000[0-9]*/CLIP00001/g' Makefile
+          sed -i 's/HELLOWORLD000000/PS4CLIPTOPHONE00/g' Makefile
           make clean && make
           mv *.pkg PS4-Clip-to-Phone.pkg
 
@@ -37,4 +45,3 @@ jobs:
         with:
           name: PS4-Clip-to-Phone-PKG
           path: PS4-Clip-to-Phone.pkg
- 

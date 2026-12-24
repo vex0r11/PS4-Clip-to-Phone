@@ -1,11 +1,11 @@
 # Package metadata.
-TITLE       := OpenOrbis Hello World Sample
+TITLE       := PS4 Clip-to-Phone Hello World Sample
 VERSION     := 1.00
 TITLE_ID    := BREW00083
 CONTENT_ID  := IV0000-BREW00083_00-HELLOWORLD000000
 
 # Libraries linked into the ELF.
-LIBS        := -lc -lkernel -lc++
+LIBS        := -lc -lkernel -lc++ -lSDL2 -lSceVideoOut -lSceSysmodule -lScePad -lSceAudioOut -lSceUserService
 
 # Additional compile flags.
 #EXTRAFLAGS  := 

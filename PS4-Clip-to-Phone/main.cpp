@@ -16,7 +16,9 @@ int sceAppInstUtilAppInstallPkg(const char* filePath, void* reserved);
 #include <arpa/inet.h>
 #include <ifaddrs.h>
 #include <netdb.h>
+#include <signal.h>
 #include <thread>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -29,6 +31,8 @@ int sceAppInstUtilAppInstallPkg(const char* filePath, void* reserved);
 
 #define PORT 8080
 std::stringstream debugLogStream;
+std::vector<std::string> g_mediaList;
+std::mutex g_mediaMutex;
 
 void unlockSandbox() {
     struct jbc_cred cred;
@@ -106,23 +110,63 @@ std::string getFileSizeMB(const std::string& path) {
     return "";
 }
 
-void sendFileResponse(int client, const std::string& path, bool download) {
+void sendMediaById(int client, int id, bool download, const std::string& req) {
+    std::string path;
+    {
+        std::lock_guard<std::mutex> lock(g_mediaMutex);
+        if (id < 0 || id >= (int)g_mediaList.size()) return;
+        path = g_mediaList[id];
+    }
+
     std::string fname = path.substr(path.find_last_of('/') + 1);
     FILE* f = fopen(path.c_str(), "rb");
     if (!f) return;
     fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
+    long totalSize = ftell(f);
     fseek(f, 0, SEEK_SET);
 
+    long rangeStart = 0;
+    long rangeEnd = totalSize - 1;
+    bool isPartial = false;
+
+    size_t rPos = req.find("Range: bytes=");
+    if (rPos != std::string::npos && !download) {
+        isPartial = true;
+        const char* rStr = req.c_str() + rPos + 13;
+        rangeStart = atol(rStr);
+        const char* dash = strchr(rStr, '-');
+        if (dash && *(dash + 1) >= '0' && *(dash + 1) <= '9') {
+            rangeEnd = atol(dash + 1);
+        }
+        if (rangeEnd >= totalSize) rangeEnd = totalSize - 1;
+    }
+
+    long contentLen = (rangeEnd - rangeStart) + 1;
+    fseek(f, rangeStart, SEEK_SET);
+
     std::string mime = isVideoFile(fname) ? "video/mp4" : "image/jpeg";
-    std::string disp = download ? ("Content-Disposition: attachment; filename=\"" + fname + "\"\r\n") : "";
-    std::string hdr = "HTTP/1.1 200 OK\r\nContent-Type: " + (download ? "application/octet-stream" : mime) + "\r\n" + disp + "Content-Length: " + std::to_string(sz) + "\r\n\r\n";
+    std::string hdr;
+    if (isPartial) {
+        hdr = "HTTP/1.1 206 Partial Content\r\nContent-Type: " + mime +
+              "\r\nAccept-Ranges: bytes\r\nContent-Range: bytes " + std::to_string(rangeStart) + "-" + std::to_string(rangeEnd) + "/" + std::to_string(totalSize) +
+              "\r\nContent-Length: " + std::to_string(contentLen) + "\r\nConnection: close\r\n\r\n";
+    } else if (download) {
+        hdr = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"" + fname +
+              "\"\r\nContent-Length: " + std::to_string(totalSize) + "\r\nConnection: close\r\n\r\n";
+    } else {
+        hdr = "HTTP/1.1 200 OK\r\nContent-Type: " + mime +
+              "\r\nAccept-Ranges: bytes\r\nContent-Length: " + std::to_string(totalSize) + "\r\nConnection: close\r\n\r\n";
+    }
     send(client, hdr.c_str(), hdr.size(), 0);
 
-    char buf[16384];
-    size_t n;
-    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+    char buf[32768];
+    long remaining = contentLen;
+    while (remaining > 0) {
+        size_t toRead = (remaining < (long)sizeof(buf)) ? remaining : sizeof(buf);
+        size_t n = fread(buf, 1, toRead, f);
+        if (n <= 0) break;
         if (send(client, buf, n, 0) <= 0) break;
+        remaining -= n;
     }
     fclose(f);
 }
@@ -132,9 +176,7 @@ void handleAutoUpdate(int client, const char* initialBuf, int initialLen) {
     size_t hdrEnd = req.find("\r\n\r\n");
     long contentLen = 0;
     size_t clPos = req.find("Content-Length:");
-    if (clPos != std::string::npos) {
-        contentLen = atol(req.c_str() + clPos + 15);
-    }
+    if (clPos != std::string::npos) contentLen = atol(req.c_str() + clPos + 15);
 
     FILE* pkgFile = fopen("/data/ps4_clip_update.pkg", "wb");
     long received = 0;
@@ -160,137 +202,68 @@ void handleAutoUpdate(int client, const char* initialBuf, int initialLen) {
     sceAppInstUtilInitialize();
     int res = sceAppInstUtilAppInstallPkg("/data/ps4_clip_update.pkg", nullptr);
 
-    std::string msg = (res == 0) ? "Update Installed! Restart app to enjoy new version." : "Update downloaded to /data/ps4_clip_update.pkg";
+    std::string msg = (res == 0) ? "Update Installed! Restart app." : "Downloaded to /data/ps4_clip_update.pkg";
     std::string httpRes = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(msg.size()) + "\r\n\r\n" + msg;
     send(client, httpRes.c_str(), httpRes.size(), 0);
 }
 
+void handleClient(int client) {
+    char buffer[4096] = {0};
+    int nRead = read(client, buffer, sizeof(buffer) - 1);
+    if (nRead <= 0) { close(client); return; }
+    std::string req(buffer, nRead);
+
+    if (req.find("POST /auto_update") != std::string::npos) {
+        handleAutoUpdate(client, buffer, nRead);
+    } else if (req.find("GET /download?id=") != std::string::npos) {
+        int id = atoi(req.c_str() + req.find("id=") + 3);
+        sendMediaById(client, id, true, req);
+    } else if (req.find("GET /stream?id=") != std::string::npos) {
+        int id = atoi(req.c_str() + req.find("id=") + 3);
+        sendMediaById(client, id, false, req);
+    } else {
+        std::vector<std::string> media;
+        scanDir("/user/av_contents/photo", media);
+        scanDir("/user/av_contents/video", media);
+        if (media.empty()) scanDir("/user/av_contents", media);
+        scanDir("/mnt/usb0", media);
+
+        {
+            std::lock_guard<std::mutex> lock(g_mediaMutex);
+            g_mediaList = media;
+        }
+
+        std::string cards;
+        for (int i = 0; i < (int)media.size(); i++) {
+            const auto& p = media[i];
+            std::string fn = p.substr(p.find_last_of('/') + 1);
+            bool isVid = isVideoFile(fn);
+            std::string type = isVid ? "video" : "photo";
+            std::string sizeStr = getFileSizeMB(p);
+            std::string idStr = std::to_string(i);
+
+            cards += "<div class='card' data-type='" + type + "'>";
+            cards += "<div class='top-row'><div class='info'><div class='name'>" + fn + "</div><div class='meta'>" + (isVid ? "🎬 VIDEO • " : "📸 PHOTO • ") + sizeStr + "</div></div>";
+            cards += "<div class='actions'><button class='btn btn-prev' onclick=\"togglePreview(" + idStr + "," + (isVid ? "true" : "false") + ")\">Preview</button>";
+            cards += "<a class='btn' href='/download?id=" + idStr + "'>Download</a></div></div>";
+            cards += "<div class='preview-box' id='prev-" + idStr + "'></div></div>";
+        }
+        if (media.empty()) {
+            cards = "<div class='card'><div class='name'>No clips or screenshots found.</div></div>";
+        }
+
+        std::string page(HTML_INDEX);
+        size_t cPos = page.find("{{COUNT}}");
+        if (cPos != std::string::npos) page.replace(cPos, 9, std::to_string(media.size()));
+        size_t pos = page.find("{{FILE_LIST}}");
+        if (pos != std::string::npos) page.replace(pos, 13, cards);
+
+        std::string res = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: " + std::to_string(page.size()) + "\r\nConnection: close\r\n\r\n" + page;
+        send(client, res.c_str(), res.size(), 0);
+    }
+    close(client);
+}
+
 void runWebServer() {
+    signal(SIGPIPE, SIG_IGN);
     int server_fd = socket(AF_INET, SOCK_STREAM, 0);
-    int opt = 1;
-    setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-    struct sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = INADDR_ANY;
-    address.sin_port = htons(PORT);
-    bind(server_fd, (struct sockaddr*)&address, sizeof(address));
-    listen(server_fd, 8);
-
-    while (true) {
-        int client = accept(server_fd, NULL, NULL);
-        if (client < 0) continue;
-        char buffer[4096] = {0};
-        int nRead = read(client, buffer, sizeof(buffer) - 1);
-        if (nRead <= 0) { close(client); continue; }
-        std::string req(buffer, nRead);
-
-        if (req.find("POST /auto_update") != std::string::npos) {
-            handleAutoUpdate(client, buffer, nRead);
-        } else if (req.find("GET /download?file=") != std::string::npos) {
-            size_t start = req.find("file=") + 5;
-            size_t end = req.find(" ", start);
-            sendFileResponse(client, req.substr(start, end - start), true);
-        } else if (req.find("GET /stream?file=") != std::string::npos) {
-            size_t start = req.find("file=") + 5;
-            size_t end = req.find(" ", start);
-            sendFileResponse(client, req.substr(start, end - start), false);
-        } else {
-            std::vector<std::string> media;
-            scanDir("/user/av_contents/photo", media);
-            scanDir("/user/av_contents/video", media);
-            if (media.empty()) scanDir("/user/av_contents", media);
-            scanDir("/mnt/usb0", media);
-
-            std::string cards;
-            int id = 0;
-            for (const auto& p : media) {
-                id++;
-                std::string fn = p.substr(p.find_last_of('/') + 1);
-                bool isVid = isVideoFile(fn);
-                std::string type = isVid ? "video" : "photo";
-                std::string sizeStr = getFileSizeMB(p);
-                std::string idStr = std::to_string(id);
-
-                cards += "<div class='card' data-type='" + type + "'>";
-                cards += "<div class='top-row'><div class='info'><div class='name'>" + fn + "</div><div class='meta'>" + (isVid ? "🎬 VIDEO • " : "📸 PHOTO • ") + sizeStr + "</div></div>";
-                cards += "<div class='actions'><button class='btn btn-prev' onclick=\"togglePreview(" + idStr + ",'/stream?file=" + p + "'," + (isVid ? "true" : "false") + ")\">Preview</button>";
-                cards += "<a class='btn' href='/download?file=" + p + "'>Download</a></div></div>";
-                cards += "<div class='preview-box' id='prev-" + idStr + "'></div></div>";
-            }
-            if (media.empty()) {
-                cards = "<div class='card'><div class='name'>No clips or screenshots found.</div></div>";
-            }
-
-            std::string page(HTML_INDEX);
-            size_t cPos = page.find("{{COUNT}}");
-            if (cPos != std::string::npos) page.replace(cPos, 9, std::to_string(media.size()));
-            size_t pos = page.find("{{FILE_LIST}}");
-            if (pos != std::string::npos) page.replace(pos, 13, cards);
-
-            std::string res = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: " + std::to_string(page.size()) + "\r\n\r\n" + page;
-            send(client, res.c_str(), res.size(), 0);
-        }
-        close(client);
-    }
-}
-
-int main() {
-    unlockSandbox();
-
-    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_VIDEO_OUT);
-    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_PAD);
-
-    std::thread serverThread(runWebServer);
-    serverThread.detach();
-
-    std::string url = "http://" + getPS4IP() + ":8080";
-    uint8_t qrcode[qrcodegen_BUFFER_LEN_MAX];
-    uint8_t tempBuffer[qrcodegen_BUFFER_LEN_MAX];
-    bool ok = qrcodegen_encodeText(url.c_str(), tempBuffer, qrcode, qrcodegen_Ecc_LOW,
-                                   qrcodegen_VERSION_MIN, qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true);
-
-    SDL_Init(SDL_INIT_VIDEO);
-    SDL_Window* window = SDL_CreateWindow("PS4-Clip-to-Phone", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1920, 1080, SDL_WINDOW_FULLSCREEN);
-    SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
-
-    while (true) {
-        SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
-        SDL_RenderClear(renderer);
-
-        SDL_Rect box = {410, 180, 1100, 720};
-             SDL_SetRenderDrawColor(renderer, 30, 41, 59, 255);
-        SDL_RenderFillRect(renderer, &box);
-
-        SDL_Rect status = {410, 180, 1100, 50};
-        SDL_SetRenderDrawColor(renderer, 34, 197, 94, 255);
-        SDL_RenderFillRect(renderer, &status);
-
-        if (ok) {
-            int qrSize = qrcodegen_getSize(qrcode);
-            int scale = 14;
-            int totalPx = qrSize * scale;
-            int quietZone = 28;
-            int startX = 960 - (totalPx / 2);
-            int startY = 560 - (totalPx / 2);
-
-            SDL_Rect whiteBg = {startX - quietZone, startY - quietZone, totalPx + quietZone * 2, totalPx + quietZone * 2};
-            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
-            SDL_RenderFillRect(renderer, &whiteBg);
-
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-            for (int y = 0; y < qrSize; y++) {
-                for (int x = 0; x < qrSize; x++) {
-                    if (qrcodegen_getModule(qrcode, x, y)) {
-                        SDL_Rect mod = {startX + x * scale, startY + y * scale, scale, scale};
-                        SDL_RenderFillRect(renderer, &mod);
-                    }
-                }
-            }
-        }
-
-        SDL_RenderPresent(renderer);
-        SDL_Delay(50);
-    }
-    return 0;
-}
-

@@ -1,4 +1,4 @@
-on: [push, workflow_dispatch]
+ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -34,6 +34,7 @@ jobs:
           sed -i 's/BREW000[0-9]*/CLIP00001/g' Makefile
           sed -i 's/SDLEXAMPLE000000/PS4CLIPTOPHONE00/g' Makefile
           sed -i 's/HELLOWORLD000000/PS4CLIPTOPHONE00/g' Makefile
+          sed -i 's/-lSDL2/-lSDL2 -lSceNet -lSceNetCtl/g' Makefile
           sed -i '/pid_t/d' PS4-Clip-to-Phone/libjbc/defs.h
           make clean
           mkdir -p PS4-Clip-to-Phone/x64/Debug

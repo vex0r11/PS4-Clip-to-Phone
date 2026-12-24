@@ -267,3 +267,79 @@ void handleClient(int client) {
 void runWebServer() {
     signal(SIGPIPE, SIG_IGN);
     int server_fd = socket(AF_INET, SOCK_STREAM, 0);
+     int opt = 1;
+    setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    struct sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = INADDR_ANY;
+    address.sin_port = htons(PORT);
+    bind(server_fd, (struct sockaddr*)&address, sizeof(address));
+    listen(server_fd, 16);
+
+    while (true) {
+        int client = accept(server_fd, NULL, NULL);
+        if (client < 0) continue;
+        std::thread(handleClient, client).detach();
+    }
+}
+
+int main() {
+    unlockSandbox();
+
+    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_VIDEO_OUT);
+    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_PAD);
+
+    std::thread serverThread(runWebServer);
+    serverThread.detach();
+
+    std::string url = "http://" + getPS4IP() + ":8080";
+    uint8_t qrcode[qrcodegen_BUFFER_LEN_MAX];
+    uint8_t tempBuffer[qrcodegen_BUFFER_LEN_MAX];
+    bool ok = qrcodegen_encodeText(url.c_str(), tempBuffer, qrcode, qrcodegen_Ecc_LOW,
+                                   qrcodegen_VERSION_MIN, qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true);
+
+    SDL_Init(SDL_INIT_VIDEO);
+    SDL_Window* window = SDL_CreateWindow("PS4-Clip-to-Phone", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1920, 1080, SDL_WINDOW_FULLSCREEN);
+    SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+
+    while (true) {
+        SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
+        SDL_RenderClear(renderer);
+
+        SDL_Rect box = {410, 180, 1100, 720};
+        SDL_SetRenderDrawColor(renderer, 30, 41, 59, 255);
+        SDL_RenderFillRect(renderer, &box);
+
+        SDL_Rect status = {410, 180, 1100, 50};
+        SDL_SetRenderDrawColor(renderer, 34, 197, 94, 255);
+        SDL_RenderFillRect(renderer, &status);
+
+        if (ok) {
+            int qrSize = qrcodegen_getSize(qrcode);
+            int scale = 14;
+            int totalPx = qrSize * scale;
+            int quietZone = 28;
+            int startX = 960 - (totalPx / 2);
+            int startY = 560 - (totalPx / 2);
+
+            SDL_Rect whiteBg = {startX - quietZone, startY - quietZone, totalPx + quietZone * 2, totalPx + quietZone * 2};
+            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+            SDL_RenderFillRect(renderer, &whiteBg);
+
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            for (int y = 0; y < qrSize; y++) {
+                for (int x = 0; x < qrSize; x++) {
+                    if (qrcodegen_getModule(qrcode, x, y)) {
+                        SDL_Rect mod = {startX + x * scale, startY + y * scale, scale, scale};
+                        SDL_RenderFillRect(renderer, &mod);
+                    }
+                }
+            }
+        }
+
+        SDL_RenderPresent(renderer);
+        SDL_Delay(50);
+    }
+    return 0;
+}
+

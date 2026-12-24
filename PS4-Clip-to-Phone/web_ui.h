@@ -1,4 +1,4 @@
- #ifndef WEB_UI_H
+#ifndef WEB_UI_H
 #define WEB_UI_H
 
 const char* HTML_INDEX = R"rawliteral(
@@ -7,13 +7,14 @@ const char* HTML_INDEX = R"rawliteral(
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PS4-Clip-to-Phone v1.10</title>
+    <title>PS4-Clip-to-Phone v1.2.0</title>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #090d16; color: #f8fafc; margin: 0; padding: 16px; text-align: center; }
         .header { background: linear-gradient(135deg, #1d4ed8, #0ea5e9); padding: 20px; border-radius: 16px; margin: 0 auto 16px; max-width: 520px; box-shadow: 0 4px 20px rgba(14,165,233,0.3); }
         h1 { margin: 0; font-size: 22px; }
         p { color: #e2e8f0; font-size: 13px; margin: 5px 0 0; }
         .badge { display: inline-block; background: #22c55e; color: #052e16; font-weight: bold; padding: 4px 12px; border-radius: 99px; font-size: 11px; margin-top: 8px; }
+        .update-bar { display: none; background: #16a34a; color: #fff; padding: 14px; border-radius: 12px; margin: 0 auto 14px; max-width: 520px; font-weight: bold; font-size: 14px; cursor: pointer; box-shadow: 0 4px 15px rgba(22,163,74,0.4); }
         .controls { max-width: 520px; margin: 0 auto 14px; }
         .search { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #fff; font-size: 14px; box-sizing: border-box; margin-bottom: 10px; }
         .tabs { display: flex; gap: 8px; justify-content: center; }
@@ -32,9 +33,10 @@ const char* HTML_INDEX = R"rawliteral(
     </style>
 </head>
 <body>
+    <div id="updateBanner" class="update-bar" onclick="startAutoUpdate()"></div>
     <div class="header">
-        <h1>🎮 PS4-Clip-to-Phone <small>v1.10</small></h1>
-        <p>By vex0r11 • Wireless PS4 Media Hub</p>
+        <h1>🎮 PS4-Clip-to-Phone <small>v1.2.0</small></h1>
+        <p>By vex0r11 • Universal PS4 Wireless Media Hub</p>
         <span class="badge">● {{COUNT}} FILES READY</span>
     </div>
     <div class="controls">
@@ -47,6 +49,40 @@ const char* HTML_INDEX = R"rawliteral(
     </div>
     <div id="list">{{FILE_LIST}}</div>
     <script>
+        const CURRENT_VER = "v1.2.0";
+        let latestPkgUrl = "";
+        let latestTag = "";
+
+        // Kontrollon GitHub Releases per update te ri
+        fetch("https://github.com")
+            .then(r => r.json())
+            .then(data => {
+                if (data.tag_name && data.tag_name !== CURRENT_VER && data.assets && data.assets.length > 0) {
+                    latestTag = data.tag_name;
+                    latestPkgUrl = data.assets[0].browser_download_url;
+                    let banner = document.getElementById("updateBanner");
+                    banner.style.display = "block";
+                    banner.innerText = "🚀 Update Available (" + latestTag + ") — Tap to Auto-Install on PS4";
+                }
+            }).catch(() => {});
+
+        async function startAutoUpdate() {
+            if (!latestPkgUrl) return;
+            let banner = document.getElementById("updateBanner");
+            banner.innerText = "⏳ Downloading " + latestTag + " from GitHub...";
+            try {
+                let res = await fetch(latestPkgUrl);
+                let blob = await res.blob();
+                banner.innerText = "📲 Sending & Installing on PS4...";
+                let up = await fetch("/auto_update", { method: "POST", body: blob });
+                let txt = await up.text();
+                banner.innerText = "✅ " + txt;
+            } catch (e) {
+                banner.innerText = "⚠️ Direct download blocked by browser. Tap to download PKG manually.";
+                window.location.href = latestPkgUrl;
+            }
+        }
+
         let currentType = 'all';
         function setType(type, el) {
             currentType = type;
@@ -80,3 +116,4 @@ const char* HTML_INDEX = R"rawliteral(
 )rawliteral";
 
 #endif
+ 

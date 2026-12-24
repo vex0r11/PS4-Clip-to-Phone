@@ -17,7 +17,6 @@
 #define PORT 8080
 std::stringstream debugLogStream;
 
-std::stringstream debugLogStream;
 
 std::vector<std::string> scanMediaFiles(const char* basePath) {
     std::vector<std::string> files;

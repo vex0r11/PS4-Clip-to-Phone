@@ -1,4 +1,4 @@
-extern "C" {
+ extern "C" {
 #include "libjbc/jailbreak.h"
 #include "qrcodegen.h"
 }
@@ -36,7 +36,6 @@ void unlockSandbox() {
     jbc_set_cred(&cred);
 }
 
-// Zbulon automatikisht IP-ne e cdo PS4 (Wi-Fi ose LAN) per cdo perdorues
 std::string getPS4IP() {
     sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NETCTL);
     sceNetCtlInit();
@@ -46,7 +45,6 @@ std::string getPS4IP() {
             return std::string(info.ip_address);
         }
     }
-    // Fallback me getifaddrs nese NetCtl nuk kthen pergjigje
     struct ifaddrs *ifaddr, *ifa;
     char host[NI_MAXHOST];
     if (getifaddrs(&ifaddr) != -1) {
@@ -210,4 +208,3 @@ int main() {
     }
     return 0;
 }
- 

@@ -66,7 +66,7 @@ std::string getPS4IP() {
         }
         freeifaddrs(ifaddr);
     }
-    return "192.168.1.100";
+    return "192.168.1.150";
 }
 
 bool isVideoFile(std::string name) {

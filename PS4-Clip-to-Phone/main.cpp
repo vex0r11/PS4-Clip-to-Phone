@@ -20,6 +20,7 @@ extern "C" {
 #include <sstream>
 #include <orbis/libkernel.h>
 #include <orbis/Sysmodule.h>
+#include <orbis/NetCtl.h>
 #include <SDL2/SDL.h>
 #include "web_ui.h"
 
@@ -35,23 +36,32 @@ void unlockSandbox() {
     jbc_set_cred(&cred);
 }
 
+// Zbulon automatikisht IP-ne e cdo PS4 (Wi-Fi ose LAN) per cdo perdorues
 std::string getPS4IP() {
-    struct ifaddrs *ifaddr, *ifa;
-    char host[NI_MAXHOST];
-    std::string ip = "192.168.1.100";
-    if (getifaddrs(&ifaddr) == -1) return ip;
-    for (ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) {
-        if (ifa->ifa_addr == NULL) continue;
-        if (ifa->ifa_addr->sa_family == AF_INET) {
-            int s = getnameinfo(ifa->ifa_addr, sizeof(struct sockaddr_in), host, NI_MAXHOST, NULL, 0, NI_NUMERICHOST);
-            if (s == 0 && strcmp(host, "127.0.0.1") != 0 && strncmp(host, "169.254", 7) != 0) {
-                ip = host;
-                break;
-            }
+    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NETCTL);
+    sceNetCtlInit();
+    OrbisNetCtlInfo info;
+    if (sceNetCtlGetInfo(ORBIS_NET_CTL_INFO_IP_ADDRESS, &info) == 0) {
+        if (strlen(info.ip_address) > 0 && strcmp(info.ip_address, "0.0.0.0") != 0) {
+            return std::string(info.ip_address);
         }
     }
-    freeifaddrs(ifaddr);
-    return ip;
+    // Fallback me getifaddrs nese NetCtl nuk kthen pergjigje
+    struct ifaddrs *ifaddr, *ifa;
+    char host[NI_MAXHOST];
+    if (getifaddrs(&ifaddr) != -1) {
+        for (ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) {
+            if (ifa->ifa_addr && ifa->ifa_addr->sa_family == AF_INET) {
+                int s = getnameinfo(ifa->ifa_addr, sizeof(struct sockaddr_in), host, NI_MAXHOST, NULL, 0, NI_NUMERICHOST);
+                if (s == 0 && strcmp(host, "127.0.0.1") != 0 && strncmp(host, "169.254", 7) != 0) {
+                    freeifaddrs(ifaddr);
+                    return std::string(host);
+                }
+            }
+        }
+        freeifaddrs(ifaddr);
+    }
+    return "192.168.1.100";
 }
 
 bool isMediaFile(std::string name) {
@@ -150,7 +160,6 @@ int main() {
     std::thread serverThread(runWebServer);
     serverThread.detach();
 
-    // Gjej IP-ne e PS4 dhe gjenero QR Code per http://IP:8080
     std::string url = "http://" + getPS4IP() + ":8080";
     uint8_t qrcode[qrcodegen_BUFFER_LEN_MAX];
     uint8_t tempBuffer[qrcodegen_BUFFER_LEN_MAX];
@@ -162,36 +171,29 @@ int main() {
     SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
 
     while (true) {
-        // Sfond blu e erret PS4
         SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
         SDL_RenderClear(renderer);
 
-        // Paneli kryesor ne qender
         SDL_Rect box = {410, 180, 1100, 720};
         SDL_SetRenderDrawColor(renderer, 30, 41, 59, 255);
         SDL_RenderFillRect(renderer, &box);
 
-        // Shiriti i gjelber lart (Status: Ready to Scan)
         SDL_Rect status = {410, 180, 1100, 50};
         SDL_SetRenderDrawColor(renderer, 34, 197, 94, 255);
         SDL_RenderFillRect(renderer, &status);
 
-        // Vizato QR Code ne qender te panelit (ne vend te katrorit te kalter)
         if (ok) {
             int qrSize = qrcodegen_getSize(qrcode);
-            int scale = 14; // Madhësia e çdo katrori të QR-së në piksel
+            int scale = 14;
             int totalPx = qrSize * scale;
-            int quietZone = 28; // Korniza e bardhe rreth QR-se qe kamera e iPhone ta lexoje menjehere
-
+            int quietZone = 28;
             int startX = 960 - (totalPx / 2);
             int startY = 560 - (totalPx / 2);
 
-            // Sfondi i bardhe i QR Code
             SDL_Rect whiteBg = {startX - quietZone, startY - quietZone, totalPx + quietZone * 2, totalPx + quietZone * 2};
             SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
             SDL_RenderFillRect(renderer, &whiteBg);
 
-            // Katrorët e zinj të QR Code
             SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
             for (int y = 0; y < qrSize; y++) {
                 for (int x = 0; x < qrSize; x++) {
@@ -208,5 +210,4 @@ int main() {
     }
     return 0;
 }
- 
  

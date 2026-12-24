@@ -30,6 +30,10 @@ const char* HTML_INDEX = R"rawliteral(
         .btn-prev { background: #334155; color: #f8fafc; }
         .preview-box { margin-top: 12px; display: none; border-radius: 10px; overflow: hidden; background: #000; }
         video, img { width: 100%; max-height: 280px; display: block; object-fit: contain; }
+    .star-btn { cursor: pointer; font-size: 18px; color: #facc15; margin-right: 4px; }
+        .btn-ren { background: #6366f1; color: #fff; }
+        .btn-del { background: #ef4444; color: #fff; }
+        .actions { flex-wrap: wrap; justify-content: flex-end; }
     </style>
 </head>
 <body>
@@ -42,7 +46,7 @@ const char* HTML_INDEX = R"rawliteral(
     <div class="controls">
         <input type="text" class="search" id="searchBox" onkeyup="applyFilter()" placeholder="Search clips or screenshots...">
         <div class="tabs">
-            <button class="tab active" onclick="setType('all', this)">All</button>
+            <button class="tab active" onclick="setType('all', this)">All</button><button class='tab' onclick="filterFav(this)">★ Favorites</button>
             <button class="tab" onclick="setType('video', this)">🎬 Videos</button>
             <button class="tab" onclick="setType('photo', this)">📸 Photos</button>
         </div>
@@ -108,6 +112,43 @@ const char* HTML_INDEX = R"rawliteral(
                     : '<img src="' + url + '" />';
             }
         }
+    
+        function getFavs() { try { return JSON.parse(localStorage.getItem('ps4_favs') || '[]'); } catch(e) { return []; } }
+        function toggleFav(fn, el) {
+            let favs = getFavs();
+            if (favs.includes(fn)) { favs = favs.filter(x => x !== fn); el.innerText = '☆'; }
+            else { favs.push(fn); el.innerText = '★'; }
+            localStorage.setItem('ps4_favs', JSON.stringify(favs));
+        }
+        function filterFav(btn) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            let favs = getFavs();
+            document.querySelectorAll('.card').forEach(c => {
+                let fn = c.getAttribute('data-fn');
+                c.style.display = (fn && favs.includes(fn)) ? 'block' : 'none';
+            });
+        }
+        function renameItem(id, oldName) {
+            let clean = oldName.replace(/\.[^/.]+$/, "");
+            let next = prompt("Enter new name for " + oldName + ":", clean);
+            if (!next || next.trim() === "" || next === clean) return;
+            fetch('/rename?id=' + id + '&name=' + encodeURIComponent(next.trim())).then(r => r.text()).then(() => location.reload());
+        }
+        function deleteItem(id, fn) {
+            if (!confirm("Delete " + fn + " from PS4 permanently?")) return;
+            fetch('/delete?id=' + id).then(r => r.text()).then(() => location.reload());
+        }
+        window.addEventListener('DOMContentLoaded', () => {
+            let favs = getFavs();
+            document.querySelectorAll('.card').forEach(c => {
+                let fn = c.getAttribute('data-fn');
+                if (fn && favs.includes(fn)) {
+                    let s = c.querySelector('.star-btn');
+                    if (s) s.innerText = '★';
+                }
+            });
+        });
     </script>
 </body>
 </html>

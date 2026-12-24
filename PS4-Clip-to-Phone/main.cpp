@@ -207,6 +207,64 @@ void handleAutoUpdate(int client, const char* initialBuf, int initialLen) {
     send(client, httpRes.c_str(), httpRes.size(), 0);
 }
 
+
+std::string urlDecodeSimple(const std::string& src) {
+    std::string ret;
+    for (size_t i = 0; i < src.length(); i++) {
+        if (src[i] == '%' && i + 2 < src.length()) {
+            int ii = 0;
+            sscanf(src.substr(i + 1, 2).c_str(), "%x", &ii);
+            ret += static_cast<char>(ii);
+            i += 2;
+        } else if (src[i] == '+') {
+            ret += ' ';
+        } else {
+            ret += src[i];
+        }
+    }
+    return ret;
+}
+
+void handleDeleteById(int client, int id) {
+    std::string target;
+    {
+        std::lock_guard<std::mutex> lock(g_mediaMutex);
+        if (id >= 0 && id < (int)g_mediaList.size()) target = g_mediaList[id];
+    }
+    std::string msg = "File not found";
+    if (!target.empty() && unlink(target.c_str()) == 0) {
+        msg = "Deleted successfully!";
+    }
+    std::string res = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(msg.size()) + "\r\nConnection: close\r\n\r\n" + msg;
+    send(client, res.c_str(), res.size(), 0);
+}
+
+void handleRenameById(int client, int id, const std::string& rawName) {
+    std::string target;
+    {
+        std::lock_guard<std::mutex> lock(g_mediaMutex);
+        if (id >= 0 && id < (int)g_mediaList.size()) target = g_mediaList[id];
+    }
+    std::string msg = "Rename failed";
+    std::string clean = urlDecodeSimple(rawName);
+    for (char& c : clean) {
+        if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') c = '_';
+    }
+    if (!target.empty() && !clean.empty()) {
+        size_t slash = target.find_last_of('/');
+        size_t dot = target.find_last_of('.');
+        std::string dir = (slash != std::string::npos) ? target.substr(0, slash + 1) : "";
+        std::string ext = (dot != std::string::npos && dot > slash) ? target.substr(dot) : "";
+        if (clean.size() >= ext.size() && clean.substr(clean.size() - ext.size()) == ext) ext = "";
+        std::string newPath = dir + clean + ext;
+        if (rename(target.c_str(), newPath.c_str()) == 0) {
+            msg = "Renamed to " + clean + ext;
+        }
+    }
+    std::string res = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(msg.size()) + "\r\nConnection: close\r\n\r\n" + msg;
+    send(client, res.c_str(), res.size(), 0);
+}
+
 void handleClient(int client) {
     char buffer[4096] = {0};
     int nRead = read(client, buffer, sizeof(buffer) - 1);
@@ -221,6 +279,18 @@ void handleClient(int client) {
     } else if (req.find("GET /stream?id=") != std::string::npos) {
         int id = atoi(req.c_str() + req.find("id=") + 3);
         sendMediaById(client, id, false, req);
+    } else if (req.find("GET /delete?id=") != std::string::npos) {
+        int id = atoi(req.c_str() + req.find("id=") + 3);
+        handleDeleteById(client, id);
+    } else if (req.find("GET /rename?id=") != std::string::npos) {
+        int id = atoi(req.c_str() + req.find("id=") + 3);
+        size_t nPos = req.find("&name=");
+        std::string newName = "";
+        if (nPos != std::string::npos) {
+            size_t spPos = req.find(" ", nPos);
+            newName = req.substr(nPos + 6, spPos - (nPos + 6));
+        }
+        handleRenameById(client, id, newName);
     } else {
         std::vector<std::string> media;
         scanDir("/user/av_contents/photo", media);
@@ -242,10 +312,12 @@ void handleClient(int client) {
             std::string sizeStr = getFileSizeMB(p);
             std::string idStr = std::to_string(i);
 
-            cards += "<div class='card' data-type='" + type + "'>";
-            cards += "<div class='top-row'><div class='info'><div class='name'>" + fn + "</div><div class='meta'>" + (isVid ? "🎬 VIDEO • " : "📸 PHOTO • ") + sizeStr + "</div></div>";
+            cards += "<div class='card' data-type='" + type + "' data-fn='" + fn + "'>";
+            cards += "<div class='top-row'><div class='info'><div class='name'><span class='star-btn' onclick=\"toggleFav('" + fn + "',this)\">☆</span> " + fn + "</div><div class='meta'>" + (isVid ? "🎬 VIDEO • " : "📸 PHOTO • ") + sizeStr + "</div></div>";
             cards += "<div class='actions'><button class='btn btn-prev' onclick=\"togglePreview(" + idStr + "," + (isVid ? "true" : "false") + ")\">Preview</button>";
-            cards += "<a class='btn' href='/download?id=" + idStr + "'>Download</a></div></div>";
+            cards += "<a class='btn' href='/download?id=" + idStr + "'>Download</a>";
+            cards += "<button class='btn btn-ren' onclick=\"renameItem(" + idStr + ",'" + fn + "')\">Rename</button>";
+            cards += "<button class='btn btn-del' onclick=\"deleteItem(" + idStr + ",'" + fn + "')\">Delete</button></div></div>";
             cards += "<div class='preview-box' id='prev-" + idStr + "'></div></div>";
         }
         if (media.empty()) {

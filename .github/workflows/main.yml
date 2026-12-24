@@ -26,8 +26,17 @@ jobs:
         run: |
           SDL_SAMPLE=$(find "$OO_PS4_TOOLCHAIN/samples" -maxdepth 2 -iname "*sdl*" | head -n 1)
           if [ -n "$SDL_SAMPLE" ]; then
+            cp "$SDL_SAMPLE/Makefile" Makefile
             cp -rn "$SDL_SAMPLE/sce_module/"* sce_module/ 2>/dev/null || true
           fi
+          sed -i 's/OpenOrbis SDL2 Sample/PS4-Clip-to-Phone/g' Makefile
+          sed -i 's/OpenOrbis Sample/PS4-Clip-to-Phone/g' Makefile
+          sed -i 's/Hello World/PS4-Clip-to-Phone/g' Makefile
+          sed -i 's/BREW000[0-9]*/CLIP00001/g' Makefile
+          sed -i 's/SDLEXAMPLE000000/PS4CLIPTOPHONE00/g' Makefile
+          sed -i 's/HELLOWORLD000000/PS4CLIPTOPHONE00/g' Makefile
+          sed -i 's/01\.00/01.10/g' Makefile
+          sed -i 's/-lSDL2 /-lSDL2 -lSceNet -lSceNetCtl -lSceAppInstUtil /g' Makefile
           sed -i '/pid_t/d' PS4-Clip-to-Phone/libjbc/defs.h
           make clean
           mkdir -p PS4-Clip-to-Phone/x64/Debug

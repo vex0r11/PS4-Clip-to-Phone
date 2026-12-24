@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <dirent.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -62,10 +63,14 @@ std::string getPS4IP() {
     return "192.168.1.100";
 }
 
-bool isMediaFile(std::string name) {
+bool isVideoFile(std::string name) {
     std::transform(name.begin(), name.end(), name.begin(), ::tolower);
-    return (name.find(".mp4") != std::string::npos ||
-            name.find(".jpg") != std::string::npos ||
+    return (name.find(".mp4") != std::string::npos);
+}
+
+bool isPhotoFile(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(), ::tolower);
+    return (name.find(".jpg") != std::string::npos ||
             name.find(".jpeg") != std::string::npos ||
             name.find(".png") != std::string::npos);
 }
@@ -81,11 +86,43 @@ void scanDir(const char* basePath, std::vector<std::string>& files, int depth = 
         std::string fullPath = std::string(basePath) + "/" + name;
         if (entry->d_type == DT_DIR) {
             scanDir(fullPath.c_str(), files, depth + 1);
-        } else if (isMediaFile(name)) {
+        } else if (isVideoFile(name) || isPhotoFile(name)) {
             files.push_back(fullPath);
         }
     }
     closedir(dir);
+}
+
+std::string getFileSizeMB(const std::string& path) {
+    struct stat st;
+    if (stat(path.c_str(), &st) == 0) {
+        double mb = st.st_size / (1024.0 * 1024.0);
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%.1f MB", mb);
+        return std::string(buf);
+    }
+    return "";
+}
+
+void sendFileResponse(int client, const std::string& path, bool download) {
+    std::string fname = path.substr(path.find_last_of('/') + 1);
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+
+    std::string mime = isVideoFile(fname) ? "video/mp4" : "image/jpeg";
+    std::string disp = download ? ("Content-Disposition: attachment; filename=\"" + fname + "\"\r\n") : "";
+    std::string hdr = "HTTP/1.1 200 OK\r\nContent-Type: " + (download ? "application/octet-stream" : mime) + "\r\n" + disp + "Content-Length: " + std::to_string(sz) + "\r\n\r\n";
+    send(client, hdr.c_str(), hdr.size(), 0);
+
+    char buf[16384];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+        if (send(client, buf, n, 0) <= 0) break;
+    }
+    fclose(f);
 }
 
 void runWebServer() {
@@ -97,7 +134,7 @@ void runWebServer() {
     address.sin_addr.s_addr = INADDR_ANY;
     address.sin_port = htons(PORT);
     bind(server_fd, (struct sockaddr*)&address, sizeof(address));
-    listen(server_fd, 5);
+    listen(server_fd, 8);
 
     while (true) {
         int client = accept(server_fd, NULL, NULL);
@@ -109,20 +146,11 @@ void runWebServer() {
         if (req.find("GET /download?file=") != std::string::npos) {
             size_t start = req.find("file=") + 5;
             size_t end = req.find(" ", start);
-            std::string path = req.substr(start, end - start);
-            std::string fname = path.substr(path.find_last_of('/') + 1);
-            FILE* f = fopen(path.c_str(), "rb");
-            if (f) {
-                fseek(f, 0, SEEK_END);
-                long sz = ftell(f);
-                fseek(f, 0, SEEK_SET);
-                std::string hdr = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"" + fname + "\"\r\nContent-Length: " + std::to_string(sz) + "\r\n\r\n";
-                send(client, hdr.c_str(), hdr.size(), 0);
-                char buf[8192];
-                size_t n;
-                while ((n = fread(buf, 1, sizeof(buf), f)) > 0) send(client, buf, n, 0);
-                fclose(f);
-            }
+            sendFileResponse(client, req.substr(start, end - start), true);
+        } else if (req.find("GET /stream?file=") != std::string::npos) {
+            size_t start = req.find("file=") + 5;
+            size_t end = req.find(" ", start);
+            sendFileResponse(client, req.substr(start, end - start), false);
         } else {
             std::vector<std::string> media;
             scanDir("/user/av_contents/photo", media);
@@ -131,17 +159,31 @@ void runWebServer() {
             scanDir("/mnt/usb0", media);
 
             std::string cards;
-            if (media.empty()) {
-                cards = "<div class='card'><div class='info'><div class='name'>No clips or screenshots found</div><div class='path'>Make sure GoldHEN is active and captures exist in Capture Gallery.</div></div></div>";
-            } else {
-                for (const auto& p : media) {
-                    std::string fn = p.substr(p.find_last_of('/') + 1);
-                    cards += "<div class='card'><div class='info'><div class='name'>" + fn + "</div><div class='path'>" + p + "</div></div><a class='btn' href='/download?file=" + p + "'>Download</a></div>";
-                }
+            int id = 0;
+            for (const auto& p : media) {
+                id++;
+                std::string fn = p.substr(p.find_last_of('/') + 1);
+                bool isVid = isVideoFile(fn);
+                std::string type = isVid ? "video" : "photo";
+                std::string sizeStr = getFileSizeMB(p);
+                std::string idStr = std::to_string(id);
+
+                cards += "<div class='card' data-type='" + type + "'>";
+                cards += "<div class='top-row'><div class='info'><div class='name'>" + fn + "</div><div class='meta'>" + (isVid ? "🎬 VIDEO • " : "📸 PHOTO • ") + sizeStr + "</div></div>";
+                cards += "<div class='actions'><button class='btn btn-prev' onclick=\"togglePreview(" + idStr + ",'/stream?file=" + p + "'," + (isVid ? "true" : "false") + ")\">Preview</button>";
+                cards += "<a class='btn' href='/download?file=" + p + "'>Download</a></div></div>";
+                cards += "<div class='preview-box' id='prev-" + idStr + "'></div></div>";
             }
+            if (media.empty()) {
+                cards = "<div class='card'><div class='name'>No clips or screenshots found.</div></div>";
+            }
+
             std::string page(HTML_INDEX);
+            size_t cPos = page.find("{{COUNT}}");
+            if (cPos != std::string::npos) page.replace(cPos, 9, std::to_string(media.size()));
             size_t pos = page.find("{{FILE_LIST}}");
             if (pos != std::string::npos) page.replace(pos, 13, cards);
+
             std::string res = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: " + std::to_string(page.size()) + "\r\n\r\n" + page;
             send(client, res.c_str(), res.size(), 0);
         }

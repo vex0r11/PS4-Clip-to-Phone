@@ -1,4 +1,31 @@
-      - name: Build PKG with SDL2
+  name: Build PS4 PKG
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y clang lld libssl1.1 gh unzip
+
+      - name: Setup OpenOrbis
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sudo mkdir -p /opt/OpenOrbis && cd /opt/OpenOrbis
+          sudo gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain --pattern "*linux*" --pattern "*.tar.gz" --pattern "*.zip" || sudo gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain
+          for f in *.tar.gz; do [ -f "$f" ] && sudo tar -xzf "$f"; done
+          for f in *.zip; do [ -f "$f" ] && sudo unzip -q "$f"; done
+          LINK_DIR=$(dirname $(sudo find /opt/OpenOrbis -name "link.x" | head -n 1))
+          echo "OO_PS4_TOOLCHAIN=$LINK_DIR" >> $GITHUB_ENV
+
+      - name: Build PKG with SDL2 and libjbc
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
         run: |
@@ -7,8 +34,11 @@
             cp "$SDL_SAMPLE/Makefile" Makefile
             cp -rn "$SDL_SAMPLE/sce_module/"* sce_module/ 2>/dev/null || true
           fi
-          sed -i 's/OpenOrbis.*/PS4 All-in-One/g' Makefile
+          sed -i 's/OpenOrbis SDL2 Sample/PS4-Clip-to-Phone/g' Makefile
+          sed -i 's/OpenOrbis Sample/PS4-Clip-to-Phone/g' Makefile
+          sed -i 's/Hello World/PS4-Clip-to-Phone/g' Makefile
           sed -i 's/BREW000[0-9]*/CLIP00001/g' Makefile
+          sed -i 's/SDLEXAMPLE000000/PS4CLIPTOPHONE00/g' Makefile
           sed -i 's/HELLOWORLD000000/PS4CLIPTOPHONE00/g' Makefile
           make clean
           mkdir -p PS4-Clip-to-Phone/x64/Debug
@@ -16,5 +46,13 @@
             clang --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include" -c "$f" -o "PS4-Clip-to-Phone/x64/Debug/$(basename "$f" .c).o"
           done
           make
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo TITLE --type Utf8 --maxsize 128 --value "PS4-Clip-to-Phone"
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_build pkg.gp4 .
           mv *.pkg PS4-Clip-to-Phone.pkg
- 
+
+      - name: Upload PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Clip-to-Phone-PKG
+          path: PS4-Clip-to-Phone.pkg
+    

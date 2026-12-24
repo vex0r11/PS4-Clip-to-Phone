@@ -34,9 +34,11 @@ PS4-Clip-to-Phone is a lightweight, open-source PS4 homebrew application that al
 • ps4-libjbc (Sandbox escape & filesystem access)
 • Nayuki QR Code Generator (Offline QR rendering)
 
-👤 Author
+ ## 👤 Author & Community
 
-• vex0r11 — GitHub Profile
+* **vex0r11** — [GitHub Profile](https://github.com)
+* **Discord Server:** Join our [Discord Community](https://discord.gg/YSTtA4YYv) for support, updates, and upcoming PS4 homebrew projects!
+
 
 ⚠️ Disclaimer
 

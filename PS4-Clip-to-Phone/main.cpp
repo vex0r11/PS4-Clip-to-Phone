@@ -16,18 +16,20 @@
 #include <SDL2/SDL.h>
 #include "web_ui.h"
 
+extern "C" {
+#include "libjbc/jailbreak.h"
+}
+
 #define PORT 8080
 std::stringstream debugLogStream;
 
-// Dalja nga Sandbox (Jailbreak Escape) qe PS4 te lejoje leximin e /user/av_contents
-extern "C" {
-    int sceKernelDebugOutText(int channel, const char* text);
-}
-
-void escapeSandbox() {
-    // Hap qasjen ne sistemin e skedareve te PS4 per GoldHEN
-    uint64_t tid = 0;
-    sceKernelGetProcessName(getpid(), (char*)&tid);
+void unlockSandbox() {
+    struct jbc_cred cred;
+    jbc_get_cred(&cred);
+    jbc_jailbreak_cred(&cred);
+    cred.cdir = cred.rdir;
+    cred.jdir = cred.rdir;
+    jbc_set_cred(&cred);
 }
 
 bool isMediaFile(std::string name) {
@@ -93,13 +95,14 @@ void runWebServer() {
             }
         } else {
             std::vector<std::string> media;
-            scanDir("/user/av_contents", media);
+            scanDir("/user/av_contents/photo", media);
+            scanDir("/user/av_contents/video", media);
+            if (media.empty()) scanDir("/user/av_contents", media);
             scanDir("/mnt/usb0", media);
-            scanDir("/data", media);
 
             std::string cards;
             if (media.empty()) {
-                cards = "<div class='card'><div class='info'><div class='name'>No clips or screenshots found</div><div class='path'>Make sure GoldHEN is active and media exists in Capture Gallery.</div></div></div>";
+                cards = "<div class='card'><div class='info'><div class='name'>No clips or screenshots found</div><div class='path'>Checked /user/av_contents/photo and video.</div></div></div>";
             } else {
                 for (const auto& p : media) {
                     std::string fn = p.substr(p.find_last_of('/') + 1);
@@ -117,6 +120,8 @@ void runWebServer() {
 }
 
 int main() {
+    unlockSandbox();
+
     sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_VIDEO_OUT);
     sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_PAD);
 
@@ -128,25 +133,17 @@ int main() {
     SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
 
     while (true) {
-        // Sfond blu e erret PS4
         SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
         SDL_RenderClear(renderer);
 
-        // Paneli kryesor ne qender
         SDL_Rect box = {410, 220, 1100, 640};
         SDL_SetRenderDrawColor(renderer, 30, 41, 59, 255);
         SDL_RenderFillRect(renderer, &box);
 
-        // Korniza neon blu
-        SDL_SetRenderDrawColor(renderer, 56, 189, 248, 255);
-        SDL_RenderDrawRect(renderer, &box);
-
-        // Shiriti i gjelber lart (Status: Server Online)
         SDL_Rect status = {410, 220, 1100, 55};
         SDL_SetRenderDrawColor(renderer, 34, 197, 94, 255);
         SDL_RenderFillRect(renderer, &status);
 
-        // Ikona e PlayStation / Media ne qender
         SDL_Rect playBox = {860, 440, 200, 140};
         SDL_SetRenderDrawColor(renderer, 14, 165, 233, 255);
         SDL_RenderFillRect(renderer, &playBox);

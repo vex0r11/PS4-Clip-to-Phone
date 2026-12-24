@@ -12,22 +12,24 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y clang lld libssl1.1 gh
+        run: sudo apt-get update && sudo apt-get install -y clang lld libssl1.1 gh unzip
 
       - name: Setup OpenOrbis
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           sudo mkdir -p /opt/OpenOrbis && cd /opt/OpenOrbis
-          sudo gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain --pattern "*.tar.gz"
-          sudo tar -xzf *.tar.gz && sudo rm -f *.tar.gz
+          sudo gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain --pattern "*linux*" --pattern "*.tar.gz" --pattern "*.zip" || sudo gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain
+          for f in *.tar.gz; do [ -f "$f" ] && sudo tar -xzf "$f"; done
+          for f in *.zip; do [ -f "$f" ] && sudo unzip -q "$f"; done
+          LINK_DIR=$(dirname $(sudo find /opt/OpenOrbis -name "link.x" | head -n 1))
+          echo "OO_PS4_TOOLCHAIN=$LINK_DIR" >> $GITHUB_ENV
 
       - name: Build PKG
         env:
-          OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
         run: |
-          make
+          make clean && make
           mv *.pkg PS4-Clip-to-Phone.pkg
 
       - name: Upload PKG
@@ -35,3 +37,4 @@ jobs:
         with:
           name: PS4-Clip-to-Phone-PKG
           path: PS4-Clip-to-Phone.pkg
+ 

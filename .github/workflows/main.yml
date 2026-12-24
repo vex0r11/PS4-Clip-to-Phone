@@ -1,0 +1,37 @@
+name: Build PS4 PKG
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y clang lld libssl1.1 gh
+
+      - name: Setup OpenOrbis
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sudo mkdir -p /opt/OpenOrbis && cd /opt/OpenOrbis
+          sudo gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain --pattern "*.tar.gz"
+          sudo tar -xzf *.tar.gz && sudo rm -f *.tar.gz
+
+      - name: Build PKG
+        env:
+          OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
+        run: |
+          make
+          mv *.pkg PS4-Clip-to-Phone.pkg
+
+      - name: Upload PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Clip-to-Phone-PKG
+          path: PS4-Clip-to-Phone.pkg

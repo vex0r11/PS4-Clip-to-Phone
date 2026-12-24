@@ -2,7 +2,7 @@
 #include "libjbc/jailbreak.h"
 #include "qrcodegen.h"
 int sceAppInstUtilInitialize(void);
-int sceAppInstUtilInstallByPackage(const char* pkgPath, void* pkgInfo, void* param);
+int sceAppInstUtilAppInstallPkg(const char* filePath, void* reserved);
 }
 
 #include <stdio.h>
@@ -158,7 +158,7 @@ void handleAutoUpdate(int client, const char* initialBuf, int initialLen) {
 
     sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_APP_INST_UTIL);
     sceAppInstUtilInitialize();
-    int res = sceAppInstUtilInstallByPackage("/data/ps4_clip_update.pkg", nullptr, nullptr);
+    int res = sceAppInstUtilAppInstallPkg("/data/ps4_clip_update.pkg", nullptr);
 
     std::string msg = (res == 0) ? "Update Installed! Restart app to enjoy new version." : "Update downloaded to /data/ps4_clip_update.pkg";
     std::string httpRes = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(msg.size()) + "\r\n\r\n" + msg;
@@ -256,41 +256,5 @@ int main() {
     while (true) {
         SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
         SDL_RenderClear(renderer);
-             SDL_Rect box = {410, 180, 1100, 720};
-        SDL_SetRenderDrawColor(renderer, 30, 41, 59, 255);
-        SDL_RenderFillRect(renderer, &box);
 
-        SDL_Rect status = {410, 180, 1100, 50};
-        SDL_SetRenderDrawColor(renderer, 34, 197, 94, 255);
-        SDL_RenderFillRect(renderer, &status);
-
-        if (ok) {
-            int qrSize = qrcodegen_getSize(qrcode);
-            int scale = 14;
-            int totalPx = qrSize * scale;
-            int quietZone = 28;
-            int startX = 960 - (totalPx / 2);
-            int startY = 560 - (totalPx / 2);
-
-            SDL_Rect whiteBg = {startX - quietZone, startY - quietZone, totalPx + quietZone * 2, totalPx + quietZone * 2};
-            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
-            SDL_RenderFillRect(renderer, &whiteBg);
-
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-            for (int y = 0; y < qrSize; y++) {
-                for (int x = 0; x < qrSize; x++) {
-                    if (qrcodegen_getModule(qrcode, x, y)) {
-                        SDL_Rect mod = {startX + x * scale, startY + y * scale, scale, scale};
-                        SDL_RenderFillRect(renderer, &mod);
-                    }
-                }
-            }
-        }
-
-        SDL_RenderPresent(renderer);
-        SDL_Delay(50);
-    }
-    return 0;
-}
-
-
+        SDL_Rect box = {410, 180, 1100, 720};

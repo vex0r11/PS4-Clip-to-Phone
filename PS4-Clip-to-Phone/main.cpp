@@ -1,3 +1,7 @@
+ extern "C" {
+#include "libjbc/jailbreak.h"
+}
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,10 +19,6 @@
 #include <orbis/Sysmodule.h>
 #include <SDL2/SDL.h>
 #include "web_ui.h"
-
-extern "C" {
-#include "libjbc/jailbreak.h"
-}
 
 #define PORT 8080
 std::stringstream debugLogStream;
@@ -122,8 +122,8 @@ void runWebServer() {
 int main() {
     unlockSandbox();
 
-    sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_VIDEO_OUT);
-    sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_PAD);
+    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_VIDEO_OUT);
+    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_PAD);
 
     std::thread serverThread(runWebServer);
     serverThread.detach();

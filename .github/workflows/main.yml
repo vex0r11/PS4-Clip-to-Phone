@@ -1,4 +1,31 @@
-       - name: Build PKG with SDL2 and libjbc
+   name: Build PS4 PKG
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y clang lld libssl1.1 gh unzip
+
+      - name: Setup OpenOrbis
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sudo mkdir -p /opt/OpenOrbis && cd /opt/OpenOrbis
+          sudo gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain --pattern "*linux*" --pattern "*.tar.gz" --pattern "*.zip" || sudo gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain
+          for f in *.tar.gz; do [ -f "$f" ] && sudo tar -xzf "$f"; done
+          for f in *.zip; do [ -f "$f" ] && sudo unzip -q "$f"; done
+          LINK_DIR=$(dirname $(sudo find /opt/OpenOrbis -name "link.x" | head -n 1))
+          echo "OO_PS4_TOOLCHAIN=$LINK_DIR" >> $GITHUB_ENV
+
+      - name: Build PKG with SDL2 and libjbc
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
         run: |
@@ -23,3 +50,10 @@
           "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo TITLE --type Utf8 --maxsize 128 --value "PS4-Clip-to-Phone"
           "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_build pkg.gp4 .
           mv *.pkg PS4-Clip-to-Phone.pkg
+
+      - name: Upload PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Clip-to-Phone-PKG
+          path: PS4-Clip-to-Phone.pkg
+  

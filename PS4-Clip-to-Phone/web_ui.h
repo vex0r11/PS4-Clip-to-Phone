@@ -14,7 +14,7 @@ const char* HTML_INDEX = R"rawliteral(
         h1 { margin: 0; font-size: 22px; }
         p { color: #e2e8f0; font-size: 13px; margin: 5px 0 0; }
         .badge { display: inline-block; background: #22c55e; color: #052e16; font-weight: bold; padding: 4px 12px; border-radius: 99px; font-size: 11px; margin-top: 8px; }
-        .update-bar { display: none; background: #16a34a; color: #fff; padding: 14px; border-radius: 12px; margin: 0 auto 14px; max-width: 520px; font-weight: bold; font-size: 14px; cursor: pointer; box-shadow: 0 4px 15px rgba(22,163,74,0.4); }
+        .update-bar { display: none; background: #16a34a; color: #fff; padding: 14px; border-radius: 12px; margin: 0 auto 14px; max-width: 520px; font-weight: bold; font-size: 14px; cursor: pointer; }
         .controls { max-width: 520px; margin: 0 auto 14px; }
         .search { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #fff; font-size: 14px; box-sizing: border-box; margin-bottom: 10px; }
         .tabs { display: flex; gap: 8px; justify-content: center; }
@@ -22,7 +22,7 @@ const char* HTML_INDEX = R"rawliteral(
         .tab.active { background: #0ea5e9; color: #090d16; border-color: #0ea5e9; }
         .card { background: #1e293b; border-radius: 14px; padding: 14px; margin: 12px auto; max-width: 520px; border: 1px solid #334155; text-align: left; }
         .top-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-        .info { max-width: 65%; }
+        .info { max-width: 62%; }
         .name { font-weight: 600; font-size: 14px; word-break: break-all; color: #f1f5f9; }
         .meta { font-size: 11px; color: #38bdf8; margin-top: 4px; font-weight: 500; }
         .actions { display: flex; gap: 6px; }
@@ -50,10 +50,8 @@ const char* HTML_INDEX = R"rawliteral(
     <div id="list">{{FILE_LIST}}</div>
     <script>
         const CURRENT_VER = "v1.2.0";
-        let latestPkgUrl = "";
-        let latestTag = "";
+        let latestPkgUrl = "", latestTag = "";
 
-        // Kontrollon GitHub Releases per update te ri
         fetch("https://github.com")
             .then(r => r.json())
             .then(data => {
@@ -69,16 +67,14 @@ const char* HTML_INDEX = R"rawliteral(
         async function startAutoUpdate() {
             if (!latestPkgUrl) return;
             let banner = document.getElementById("updateBanner");
-            banner.innerText = "⏳ Downloading " + latestTag + " from GitHub...";
+            banner.innerText = "⏳ Downloading " + latestTag + "...";
             try {
                 let res = await fetch(latestPkgUrl);
                 let blob = await res.blob();
-                banner.innerText = "📲 Sending & Installing on PS4...";
+                banner.innerText = "📲 Installing on PS4...";
                 let up = await fetch("/auto_update", { method: "POST", body: blob });
-                let txt = await up.text();
-                banner.innerText = "✅ " + txt;
+                banner.innerText = "✅ " + await up.text();
             } catch (e) {
-                banner.innerText = "⚠️ Direct download blocked by browser. Tap to download PKG manually.";
                 window.location.href = latestPkgUrl;
             }
         }
@@ -98,15 +94,17 @@ const char* HTML_INDEX = R"rawliteral(
                 c.style.display = (matchText && matchType) ? 'block' : 'none';
             });
         }
-        function togglePreview(id, url, isVideo) {
+        function togglePreview(id, isVideo) {
             let box = document.getElementById('prev-' + id);
             if (box.style.display === 'block') {
                 box.style.display = 'none';
                 box.innerHTML = '';
             } else {
+                document.querySelectorAll('.preview-box').forEach(b => { b.style.display = 'none'; b.innerHTML = ''; });
                 box.style.display = 'block';
+                let url = '/stream?id=' + id;
                 box.innerHTML = isVideo
-                    ? '<video controls playsinline autoplay src="' + url + '"></video>'
+                    ? '<video controls playsinline preload="metadata" src="' + url + '"></video>'
                     : '<img src="' + url + '" />';
             }
         }

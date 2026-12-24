@@ -7,7 +7,7 @@ const char* HTML_INDEX = R"rawliteral(
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PS4 All-in-One Hub</title>
+    <title>PS4-Clip-to-Phone</title>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #090d16; color: #f8fafc; margin: 0; padding: 20px; text-align: center; }
         .header { background: linear-gradient(135deg, #1d4ed8, #0ea5e9); padding: 22px; border-radius: 16px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(14,165,233,0.3); }
@@ -24,7 +24,7 @@ const char* HTML_INDEX = R"rawliteral(
 </head>
 <body>
     <div class="header">
-        <h1>🎮 PS4 All-in-One Hub</h1>
+        <h1>🎮 PS4-Clip-to-Phone</h1>
         <p>Wireless Media & Clip Transfer for Jailbroken PS4</p>
         <span class="badge">● CONNECTED TO PS4</span>
     </div>

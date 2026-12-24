@@ -2,7 +2,7 @@
 TITLE       := PS4 Clip-to-Phone Hello World Sample
 VERSION     := 1.00
 TITLE_ID    := BREW00083
-CONTENT_ID  := IV0000-BREW00083_00-HELLOWORLD000000
+CONTENT_ID  := IV0000-BREW00083_00-PS4CLIPTOPHONE00
 
 # Libraries linked into the ELF.
 LIBS        := -lc -lkernel -lc++ -lSDL2 -lSceVideoOut -lSceSysmodule -lScePad -lSceAudioOut -lSceUserService

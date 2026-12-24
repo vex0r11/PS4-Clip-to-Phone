@@ -156,7 +156,6 @@ void handleAutoUpdate(int client, const char* initialBuf, int initialLen) {
     }
     if (pkgFile) fclose(pkgFile);
 
-    // Instalon automatikisht PKG-ne e re ne cdo firmware me GoldHEN
     sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_APP_INST_UTIL);
     sceAppInstUtilInitialize();
     int res = sceAppInstUtilInstallByPackage("/data/ps4_clip_update.pkg", nullptr, nullptr);
@@ -256,3 +255,5 @@ int main() {
 
     while (true) {
         SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
+        SDL_RenderClear(renderer);
+

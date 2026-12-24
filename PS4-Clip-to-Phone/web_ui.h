@@ -3,25 +3,30 @@
 
 const char* HTML_INDEX = R"rawliteral(
 <!DOCTYPE html>
-<html lang="sq">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PS4 Clip-to-Phone</title>
+    <title>PS4 All-in-One Hub</title>
     <style>
-        body { font-family: -apple-system, sans-serif; background: #0b0f19; color: #f8fafc; margin: 0; padding: 20px; text-align: center; }
-        .header { background: linear-gradient(135deg, #1d4ed8, #3b82f6); padding: 20px; border-radius: 16px; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(59,130,246,0.3); }
-        h1 { margin: 0; font-size: 22px; }
-        p { color: #cbd5e1; font-size: 14px; }
-        .card { background: #1e293b; border-radius: 12px; padding: 15px; margin: 12px auto; max-width: 450px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
-        .name { font-weight: 600; font-size: 14px; text-align: left; word-break: break-all; max-width: 65%; }
-        .btn { background: #22c55e; color: #052e16; padding: 10px 16px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 13px; }
+        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #090d16; color: #f8fafc; margin: 0; padding: 20px; text-align: center; }
+        .header { background: linear-gradient(135deg, #1d4ed8, #0ea5e9); padding: 22px; border-radius: 16px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(14,165,233,0.3); }
+        h1 { margin: 0; font-size: 24px; letter-spacing: 0.5px; }
+        p { color: #e2e8f0; font-size: 14px; margin-top: 6px; }
+        .badge { display: inline-block; background: #22c55e; color: #052e16; font-weight: bold; padding: 4px 12px; border-radius: 99px; font-size: 12px; margin-top: 8px; }
+        .card { background: #1e293b; border-radius: 12px; padding: 15px; margin: 12px auto; max-width: 480px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
+        .info { text-align: left; max-width: 68%; }
+        .name { font-weight: 600; font-size: 14px; word-break: break-all; color: #f1f5f9; }
+        .path { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+        .btn { background: #22c55e; color: #052e16; padding: 10px 18px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 13px; }
+        .btn:active { background: #16a34a; }
     </style>
 </head>
 <body>
     <div class="header">
-        <h1>🎮 PS4 Clip-to-Phone</h1>
-        <p>Videot dhe fotot e tua nga PS4 janë gati për shkarkim</p>
+        <h1>🎮 PS4 All-in-One Hub</h1>
+        <p>Wireless Media & Clip Transfer for Jailbroken PS4</p>
+        <span class="badge">● CONNECTED TO PS4</span>
     </div>
     <div id="list">{{FILE_LIST}}</div>
 </body>

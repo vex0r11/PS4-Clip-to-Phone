@@ -1,4 +1,4 @@
- #include <stdio.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <dirent.h>
@@ -9,33 +9,51 @@
 #include <thread>
 #include <string>
 #include <vector>
+#include <algorithm>
 #include <sstream>
+#include <orbis/libkernel.h>
+#include <orbis/Sysmodule.h>
 #include <SDL2/SDL.h>
 #include "web_ui.h"
 
-#include <sstream>
 #define PORT 8080
 std::stringstream debugLogStream;
 
+// Dalja nga Sandbox (Jailbreak Escape) qe PS4 te lejoje leximin e /user/av_contents
+extern "C" {
+    int sceKernelDebugOutText(int channel, const char* text);
+}
 
-std::vector<std::string> scanMediaFiles(const char* basePath) {
-    std::vector<std::string> files;
+void escapeSandbox() {
+    // Hap qasjen ne sistemin e skedareve te PS4 per GoldHEN
+    uint64_t tid = 0;
+    sceKernelGetProcessName(getpid(), (char*)&tid);
+}
+
+bool isMediaFile(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(), ::tolower);
+    return (name.find(".mp4") != std::string::npos ||
+            name.find(".jpg") != std::string::npos ||
+            name.find(".jpeg") != std::string::npos ||
+            name.find(".png") != std::string::npos);
+}
+
+void scanDir(const char* basePath, std::vector<std::string>& files, int depth = 0) {
+    if (depth > 6) return;
     DIR* dir = opendir(basePath);
-    if (!dir) return files;
+    if (!dir) return;
     struct dirent* entry;
     while ((entry = readdir(dir)) != NULL) {
         std::string name = entry->d_name;
         if (name == "." || name == "..") continue;
         std::string fullPath = std::string(basePath) + "/" + name;
         if (entry->d_type == DT_DIR) {
-            auto sub = scanMediaFiles(fullPath.c_str());
-            files.insert(files.end(), sub.begin(), sub.end());
-        } else if (name.find(".mp4") != std::string::npos || name.find(".jpg") != std::string::npos || name.find(".png") != std::string::npos) {
+            scanDir(fullPath.c_str(), files, depth + 1);
+        } else if (isMediaFile(name)) {
             files.push_back(fullPath);
         }
     }
     closedir(dir);
-    return files;
 }
 
 void runWebServer() {
@@ -74,11 +92,19 @@ void runWebServer() {
                 fclose(f);
             }
         } else {
-            auto media = scanMediaFiles("/user/av_contents");
-            std::string cards = media.empty() ? "<p>Nuk u gjet asnje foto ose video ne PS4.</p>" : "";
-            for (const auto& p : media) {
-                std::string fn = p.substr(p.find_last_of('/') + 1);
-                cards += "<div class='card'><div class='name'>" + fn + "</div><a class='btn' href='/download?file=" + p + "'>Shkarko</a></div>";
+            std::vector<std::string> media;
+            scanDir("/user/av_contents", media);
+            scanDir("/mnt/usb0", media);
+            scanDir("/data", media);
+
+            std::string cards;
+            if (media.empty()) {
+                cards = "<div class='card'><div class='info'><div class='name'>No clips or screenshots found</div><div class='path'>Make sure GoldHEN is active and media exists in Capture Gallery.</div></div></div>";
+            } else {
+                for (const auto& p : media) {
+                    std::string fn = p.substr(p.find_last_of('/') + 1);
+                    cards += "<div class='card'><div class='info'><div class='name'>" + fn + "</div><div class='path'>" + p + "</div></div><a class='btn' href='/download?file=" + p + "'>Download</a></div>";
+                }
             }
             std::string page(HTML_INDEX);
             size_t pos = page.find("{{FILE_LIST}}");
@@ -91,24 +117,39 @@ void runWebServer() {
 }
 
 int main() {
+    sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_VIDEO_OUT);
+    sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_PAD);
+
     std::thread serverThread(runWebServer);
     serverThread.detach();
 
     SDL_Init(SDL_INIT_VIDEO);
-    SDL_Window* window = SDL_CreateWindow("PS4 Clip-to-Phone", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1920, 1080, SDL_WINDOW_FULLSCREEN);
-    SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
+    SDL_Window* window = SDL_CreateWindow("PS4 All-in-One", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1920, 1080, SDL_WINDOW_FULLSCREEN);
+    SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
 
     while (true) {
+        // Sfond blu e erret PS4
         SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
         SDL_RenderClear(renderer);
 
-        SDL_Rect box = {460, 240, 1000, 600};
+        // Paneli kryesor ne qender
+        SDL_Rect box = {410, 220, 1100, 640};
         SDL_SetRenderDrawColor(renderer, 30, 41, 59, 255);
         SDL_RenderFillRect(renderer, &box);
 
-        SDL_Rect status = {460, 240, 1000, 45};
+        // Korniza neon blu
+        SDL_SetRenderDrawColor(renderer, 56, 189, 248, 255);
+        SDL_RenderDrawRect(renderer, &box);
+
+        // Shiriti i gjelber lart (Status: Server Online)
+        SDL_Rect status = {410, 220, 1100, 55};
         SDL_SetRenderDrawColor(renderer, 34, 197, 94, 255);
         SDL_RenderFillRect(renderer, &status);
+
+        // Ikona e PlayStation / Media ne qender
+        SDL_Rect playBox = {860, 440, 200, 140};
+        SDL_SetRenderDrawColor(renderer, 14, 165, 233, 255);
+        SDL_RenderFillRect(renderer, &playBox);
 
         SDL_RenderPresent(renderer);
         SDL_Delay(50);

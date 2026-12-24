@@ -1,6 +1,8 @@
  extern "C" {
 #include "libjbc/jailbreak.h"
 #include "qrcodegen.h"
+int sceAppInstUtilInitialize(void);
+int sceAppInstUtilInstallByPackage(const char* pkgPath, void* pkgInfo, void* param);
 }
 
 #include <stdio.h>
@@ -125,6 +127,45 @@ void sendFileResponse(int client, const std::string& path, bool download) {
     fclose(f);
 }
 
+void handleAutoUpdate(int client, const char* initialBuf, int initialLen) {
+    std::string req(initialBuf, initialLen);
+    size_t hdrEnd = req.find("\r\n\r\n");
+    long contentLen = 0;
+    size_t clPos = req.find("Content-Length:");
+    if (clPos != std::string::npos) {
+        contentLen = atol(req.c_str() + clPos + 15);
+    }
+
+    FILE* pkgFile = fopen("/data/ps4_clip_update.pkg", "wb");
+    long received = 0;
+    if (hdrEnd != std::string::npos) {
+        int bodyStart = hdrEnd + 4;
+        int firstChunk = initialLen - bodyStart;
+        if (firstChunk > 0 && pkgFile) {
+            fwrite(initialBuf + bodyStart, 1, firstChunk, pkgFile);
+            received += firstChunk;
+        }
+    }
+
+    char buf[16384];
+    while (received < contentLen) {
+        int n = read(client, buf, sizeof(buf));
+        if (n <= 0) break;
+        if (pkgFile) fwrite(buf, 1, n, pkgFile);
+        received += n;
+    }
+    if (pkgFile) fclose(pkgFile);
+
+    // Instalon automatikisht PKG-ne e re ne cdo firmware me GoldHEN
+    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_APP_INST_UTIL);
+    sceAppInstUtilInitialize();
+    int res = sceAppInstUtilInstallByPackage("/data/ps4_clip_update.pkg", nullptr, nullptr);
+
+    std::string msg = (res == 0) ? "Update Installed! Restart app to enjoy new version." : "Update downloaded to /data/ps4_clip_update.pkg";
+    std::string httpRes = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(msg.size()) + "\r\n\r\n" + msg;
+    send(client, httpRes.c_str(), httpRes.size(), 0);
+}
+
 void runWebServer() {
     int server_fd = socket(AF_INET, SOCK_STREAM, 0);
     int opt = 1;
@@ -139,11 +180,14 @@ void runWebServer() {
     while (true) {
         int client = accept(server_fd, NULL, NULL);
         if (client < 0) continue;
-        char buffer[1024] = {0};
-        read(client, buffer, sizeof(buffer) - 1);
-        std::string req(buffer);
+        char buffer[4096] = {0};
+        int nRead = read(client, buffer, sizeof(buffer) - 1);
+        if (nRead <= 0) { close(client); continue; }
+        std::string req(buffer, nRead);
 
-        if (req.find("GET /download?file=") != std::string::npos) {
+        if (req.find("POST /auto_update") != std::string::npos) {
+            handleAutoUpdate(client, buffer, nRead);
+        } else if (req.find("GET /download?file=") != std::string::npos) {
             size_t start = req.find("file=") + 5;
             size_t end = req.find(" ", start);
             sendFileResponse(client, req.substr(start, end - start), true);
@@ -212,41 +256,3 @@ int main() {
 
     while (true) {
         SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
-        SDL_RenderClear(renderer);
-
-        SDL_Rect box = {410, 180, 1100, 720};
-        SDL_SetRenderDrawColor(renderer, 30, 41, 59, 255);
-        SDL_RenderFillRect(renderer, &box);
-
-        SDL_Rect status = {410, 180, 1100, 50};
-        SDL_SetRenderDrawColor(renderer, 34, 197, 94, 255);
-        SDL_RenderFillRect(renderer, &status);
-
-        if (ok) {
-            int qrSize = qrcodegen_getSize(qrcode);
-            int scale = 14;
-            int totalPx = qrSize * scale;
-            int quietZone = 28;
-            int startX = 960 - (totalPx / 2);
-            int startY = 560 - (totalPx / 2);
-
-            SDL_Rect whiteBg = {startX - quietZone, startY - quietZone, totalPx + quietZone * 2, totalPx + quietZone * 2};
-            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
-            SDL_RenderFillRect(renderer, &whiteBg);
-
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-            for (int y = 0; y < qrSize; y++) {
-                for (int x = 0; x < qrSize; x++) {
-                    if (qrcodegen_getModule(qrcode, x, y)) {
-                        SDL_Rect mod = {startX + x * scale, startY + y * scale, scale, scale};
-                        SDL_RenderFillRect(renderer, &mod);
-                    }
-                }
-            }
-        }
-
-        SDL_RenderPresent(renderer);
-        SDL_Delay(50);
-    }
-    return 0;
-}

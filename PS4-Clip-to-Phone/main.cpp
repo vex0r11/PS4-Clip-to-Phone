@@ -258,3 +258,39 @@ int main() {
         SDL_RenderClear(renderer);
 
         SDL_Rect box = {410, 180, 1100, 720};
+             SDL_SetRenderDrawColor(renderer, 30, 41, 59, 255);
+        SDL_RenderFillRect(renderer, &box);
+
+        SDL_Rect status = {410, 180, 1100, 50};
+        SDL_SetRenderDrawColor(renderer, 34, 197, 94, 255);
+        SDL_RenderFillRect(renderer, &status);
+
+        if (ok) {
+            int qrSize = qrcodegen_getSize(qrcode);
+            int scale = 14;
+            int totalPx = qrSize * scale;
+            int quietZone = 28;
+            int startX = 960 - (totalPx / 2);
+            int startY = 560 - (totalPx / 2);
+
+            SDL_Rect whiteBg = {startX - quietZone, startY - quietZone, totalPx + quietZone * 2, totalPx + quietZone * 2};
+            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+            SDL_RenderFillRect(renderer, &whiteBg);
+
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            for (int y = 0; y < qrSize; y++) {
+                for (int x = 0; x < qrSize; x++) {
+                    if (qrcodegen_getModule(qrcode, x, y)) {
+                        SDL_Rect mod = {startX + x * scale, startY + y * scale, scale, scale};
+                        SDL_RenderFillRect(renderer, &mod);
+                    }
+                }
+            }
+        }
+
+        SDL_RenderPresent(renderer);
+        SDL_Delay(50);
+    }
+    return 0;
+}
+

@@ -13,7 +13,9 @@
 #include <SDL2/SDL.h>
 #include "web_ui.h"
 
+#include <sstream>
 #define PORT 8080
+std::stringstream debugLogStream;
 
 std::stringstream debugLogStream;
 

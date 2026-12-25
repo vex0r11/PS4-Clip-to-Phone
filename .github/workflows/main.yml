@@ -35,7 +35,7 @@ jobs:
           sed -i 's/BREW000[0-9]*/CLIP00001/g' Makefile
           sed -i 's/SDLEXAMPLE000000/PS4CLIPTOPHONE00/g' Makefile
           sed -i 's/HELLOWORLD000000/PS4CLIPTOPHONE00/g' Makefile
-          sed -i 's/01\.00/01.15/g' Makefile
+          sed -i 's/01\.00/01.20/g' Makefile
           sed -i 's/-lSDL2 /-lSDL2 -lSceNet -lSceNetCtl -lSceAppInstUtil /g' Makefile
           sed -i '/pid_t/d' PS4-Clip-to-Phone/libjbc/defs.h
           make clean
@@ -45,8 +45,8 @@ jobs:
           done
           make
           "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo TITLE --type Utf8 --maxsize 128 --value "PS4-Clip-to-Phone"
-          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo APP_VER --type Utf8 --maxsize 8 --value "01.15"
-          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo VERSION --type Utf8 --maxsize 8 --value "01.15"
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo APP_VER --type Utf8 --maxsize 8 --value "01.20"
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo VERSION --type Utf8 --maxsize 8 --value "01.20"
           "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_build pkg.gp4 .
           mv *.pkg PS4-Clip-to-Phone.pkg
       - name: Upload PKG

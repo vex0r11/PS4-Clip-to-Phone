@@ -34,6 +34,15 @@ const char* HTML_INDEX = R"rawliteral(
         .btn-ren { background: #6366f1; color: #fff; }
         .btn-del { background: #ef4444; color: #fff; }
         .actions { flex-wrap: wrap; justify-content: flex-end; }
+    
+        body.light { background: #f1f5f9; color: #0f172a; }
+        body.light .card { background: #ffffff; border-color: #cbd5e1; }
+        body.light .name { color: #0f172a; }
+        body.light .tab, body.light .sort-sel { background: #e2e8f0; color: #1e293b; border-color: #cbd5e1; }
+        body.light .tab.active { background: #0284c7; color: #fff; }
+        body.light input[type="text"] { background: #fff; color: #0f172a; border-color: #cbd5e1; }
+        .top-tools { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
+        .theme-btn, .sort-sel { background: rgba(15,23,42,0.55); color: #fff; border: 1px solid rgba(255,255,255,0.25); padding: 6px 12px; border-radius: 99px; font-size: 12px; font-weight: bold; cursor: pointer; }
     </style>
 </head>
 <body>
@@ -42,6 +51,15 @@ const char* HTML_INDEX = R"rawliteral(
         <h1>🎮 PS4-Clip-to-Phone <small>v1.2.0</small></h1>
         <p>By vex0r11 • Universal PS4 Wireless Media Hub</p>
         <span class="badge">● {{COUNT}} FILES READY</span>
+    <div class="top-tools">
+            <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">☀️ Light Mode</button>
+            <select class="sort-sel" onchange="sortCards(this.value)">
+                <option value="newest">Sort: Newest</option>
+                <option value="oldest">Sort: Oldest</option>
+                <option value="largest">Sort: Largest (MB)</option>
+                <option value="smallest">Sort: Smallest (MB)</option>
+            </select>
+        </div>
     </div>
     <div class="controls">
         <input type="text" class="search" id="searchBox" onkeyup="applyFilter()" placeholder="Search clips or screenshots...">
@@ -149,6 +167,34 @@ const char* HTML_INDEX = R"rawliteral(
                 }
             });
         });
+    
+        function toggleTheme() {
+            document.body.classList.toggle('light');
+            let isLight = document.body.classList.contains('light');
+            localStorage.setItem('ps4_theme', isLight ? 'light' : 'dark');
+            document.getElementById('themeBtn').innerText = isLight ? '🌙 Dark Mode' : '☀️ Light Mode';
+        }
+        function sortCards(mode) {
+            let box = document.querySelector('.card')?.parentElement;
+            if (!box) return;
+            let cards = Array.from(document.querySelectorAll('.card'));
+            cards.sort((a, b) => {
+                let ia = parseInt(a.getAttribute('data-idx') || '0');
+                let ib = parseInt(b.getAttribute('data-idx') || '0');
+                let sa = parseFloat(a.getAttribute('data-size') || '0');
+                let sb = parseFloat(b.getAttribute('data-size') || '0');
+                if (mode === 'newest') return ia - ib;
+                if (mode === 'oldest') return ib - ia;
+                if (mode === 'largest') return sb - sa;
+                if (mode === 'smallest') return sa - sb;
+                return 0;
+            });
+            cards.forEach(c => box.appendChild(c));
+        }
+        if (localStorage.getItem('ps4_theme') === 'light') {
+            document.body.classList.add('light');
+            setTimeout(() => { let b = document.getElementById('themeBtn'); if (b) b.innerText = '🌙 Dark Mode'; }, 50);
+        }
     </script>
 </body>
 </html>

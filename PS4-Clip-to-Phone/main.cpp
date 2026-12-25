@@ -1,3 +1,5 @@
+#include <orbis/Pad.h>
+#include <orbis/UserService.h>
  extern "C" {
 #include "libjbc/jailbreak.h"
 #include "qrcodegen.h"

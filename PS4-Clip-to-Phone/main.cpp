@@ -29,7 +29,9 @@ int sceAppInstUtilAppInstallPkg(const char* filePath, void* reserved);
 #include <SDL2/SDL.h>
 #include "web_ui.h"
 
-#define PORT 8080
+std::atomic<int> g_port(8080);
+std::atomic<bool> g_pinEnabled(true);
+std::string g_pinCode = "1234";
 std::stringstream debugLogStream;
 std::vector<std::string> g_mediaList;
 std::mutex g_mediaMutex;
@@ -266,6 +268,29 @@ void handleRenameById(int client, int id, const std::string& rawName) {
 }
 
 void handleClient(int client) {
+    char tempPeek[2048] = {0};
+    int peekLen = recv(client, tempPeek, sizeof(tempPeek) - 1, MSG_PEEK);
+    if (peekLen > 0 && g_pinEnabled.load()) {
+        std::string peekReq(tempPeek, peekLen);
+        bool hasPin = (peekReq.find("pin=" + g_pinCode) != std::string::npos) ||
+                      (peekReq.find("ps4_pin=" + g_pinCode) != std::string::npos);
+        if (!hasPin) {
+            char drain[2048];
+            recv(client, drain, sizeof(drain), 0);
+            std::string loginHtml = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>PS4 PIN</title>"
+                "<style>body{font-family:sans-serif;background:#090d16;color:#fff;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;}"
+                ".box{background:#1e293b;padding:28px;border-radius:16px;text-align:center;max-width:320px;width:90%;border:1px solid #334155;}"
+                "input{width:100%;padding:14px;font-size:24px;text-align:center;letter-spacing:8px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;margin:14px 0;box-sizing:border-box;}"
+                "button{width:100%;padding:14px;background:#22c55e;color:#052e16;font-weight:bold;font-size:16px;border:none;border-radius:10px;cursor:pointer;}</style></head>"
+                "<body><div class='box'><h2>🔒 PS4-Clip-to-Phone</h2><p style='color:#94a3b8;font-size:13px;'>Enter 4-Digit PIN (or press Square on PS4 to disable)</p>"
+                "<input id='p' type='tel' maxlength='4' placeholder='••••'>"
+                "<button onclick=\"document.cookie='ps4_pin='+document.getElementById('p').value+';path=/';location.href='/?pin='+document.getElementById('p').value;\">Unlock</button></div></body></html>";
+            std::string res = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: " + std::to_string(loginHtml.size()) + "\r\nConnection: close\r\n\r\n" + loginHtml;
+            send(client, res.c_str(), res.size(), 0);
+            close(client);
+            return;
+        }
+    }
     char buffer[4096] = {0};
     int nRead = read(client, buffer, sizeof(buffer) - 1);
     if (nRead <= 0) { close(client); return; }
@@ -312,7 +337,7 @@ void handleClient(int client) {
             std::string sizeStr = getFileSizeMB(p);
             std::string idStr = std::to_string(i);
 
-            cards += "<div class='card' data-type='" + type + "' data-fn='" + fn + "'>";
+            cards += "<div class='card' data-type='" + type + "' data-fn='" + fn + "' data-idx='" + idStr + "' data-size='" + sizeStr + "'>";
             cards += "<div class='top-row'><div class='info'><div class='name'><span class='star-btn' onclick=\"toggleFav('" + fn + "',this)\">☆</span> " + fn + "</div><div class='meta'>" + (isVid ? "🎬 VIDEO • " : "📸 PHOTO • ") + sizeStr + "</div></div>";
             cards += "<div class='actions'><button class='btn btn-prev' onclick=\"togglePreview(" + idStr + "," + (isVid ? "true" : "false") + ")\">Preview</button>";
             cards += "<a class='btn' href='/download?id=" + idStr + "'>Download</a>";
@@ -338,20 +363,31 @@ void handleClient(int client) {
 
 void runWebServer() {
     signal(SIGPIPE, SIG_IGN);
-    int server_fd = socket(AF_INET, SOCK_STREAM, 0);
-     int opt = 1;
-    setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-    struct sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = INADDR_ANY;
-    address.sin_port = htons(PORT);
-    bind(server_fd, (struct sockaddr*)&address, sizeof(address));
-    listen(server_fd, 16);
-
     while (true) {
-        int client = accept(server_fd, NULL, NULL);
-        if (client < 0) continue;
-        std::thread(handleClient, client).detach();
+        int activePort = g_port.load();
+        int server_fd = socket(AF_INET, SOCK_STREAM, 0);
+        int opt = 1;
+        setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+        struct timeval tv{1, 0};
+        setsockopt(server_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+        struct sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = INADDR_ANY;
+        address.sin_port = htons(activePort);
+        if (bind(server_fd, (struct sockaddr*)&address, sizeof(address)) < 0) {
+            close(server_fd);
+            sleep(1);
+            continue;
+        }
+        listen(server_fd, 8);
+
+        while (g_port.load() == activePort) {
+            int client = accept(server_fd, NULL, NULL);
+            if (client < 0) continue;
+            std::thread(handleClient, client).detach();
+        }
+        close(server_fd);
     }
 }
 
@@ -360,21 +396,56 @@ int main() {
 
     sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_VIDEO_OUT);
     sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_PAD);
+    sceUserServiceInitialize(nullptr);
+    scePadInit();
+
+    int userId = 0;
+    sceUserServiceGetInitialUser(&userId);
+    int padHandle = scePadOpen(userId, 0, 0, nullptr);
+
+    srand((unsigned int)time(nullptr));
+    char pinBuf[8];
+    snprintf(pinBuf, sizeof(pinBuf), "%04d", 1000 + (rand() % 9000));
+    g_pinCode = std::string(pinBuf);
 
     std::thread serverThread(runWebServer);
     serverThread.detach();
 
-    std::string url = "http://" + getPS4IP() + ":8080";
+    std::string baseIp = getPS4IP();
     uint8_t qrcode[qrcodegen_BUFFER_LEN_MAX];
     uint8_t tempBuffer[qrcodegen_BUFFER_LEN_MAX];
-    bool ok = qrcodegen_encodeText(url.c_str(), tempBuffer, qrcode, qrcodegen_Ecc_LOW,
-                                   qrcodegen_VERSION_MIN, qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true);
+    bool qrDirty = true;
+    bool ok = false;
 
     SDL_Init(SDL_INIT_VIDEO);
-    SDL_Window* window = SDL_CreateWindow("PS4-Clip-to-Phone", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1920, 1080, SDL_WINDOW_FULLSCREEN);
+    SDL_Window* window = SDL_CreateWindow("PS4-Clip-to-Phone v1.20", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1920, 1080, SDL_WINDOW_FULLSCREEN);
     SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
 
+    uint32_t prevButtons = 0;
+
     while (true) {
+        OrbisPadData padData{};
+        if (padHandle >= 0 && scePadReadState(padHandle, &padData) == 0) {
+            uint32_t pressed = padData.buttons & ~prevButtons;
+            if (pressed & 0x00001000) { // TRIANGLE -> 8080 <-> 8090
+                g_port.store(g_port.load() == 8080 ? 8090 : 8080);
+                qrDirty = true;
+            }
+            if (pressed & 0x00008000) { // SQUARE -> PIN ON/OFF
+                g_pinEnabled.store(!g_pinEnabled.load());
+                qrDirty = true;
+            }
+            prevButtons = padData.buttons;
+        }
+
+        if (qrDirty) {
+            std::string url = "http://" + baseIp + ":" + std::to_string(g_port.load());
+            if (g_pinEnabled.load()) url += "/?pin=" + g_pinCode;
+            ok = qrcodegen_encodeText(url.c_str(), tempBuffer, qrcode, qrcodegen_Ecc_LOW,
+                                      qrcodegen_VERSION_MIN, qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true);
+            qrDirty = false;
+        }
+
         SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
         SDL_RenderClear(renderer);
 
@@ -383,8 +454,14 @@ int main() {
         SDL_RenderFillRect(renderer, &box);
 
         SDL_Rect status = {410, 180, 1100, 50};
-        SDL_SetRenderDrawColor(renderer, 34, 197, 94, 255);
+        if (g_port.load() == 8080) SDL_SetRenderDrawColor(renderer, 34, 197, 94, 255);
+        else SDL_SetRenderDrawColor(renderer, 14, 165, 233, 255);
         SDL_RenderFillRect(renderer, &status);
+
+        SDL_Rect pinBar = {410, 882, 1100, 18};
+        if (g_pinEnabled.load()) SDL_SetRenderDrawColor(renderer, 250, 204, 21, 255);
+        else SDL_SetRenderDrawColor(renderer, 100, 116, 139, 255);
+        SDL_RenderFillRect(renderer, &pinBar);
 
         if (ok) {
             int qrSize = qrcodegen_getSize(qrcode);
@@ -392,7 +469,7 @@ int main() {
             int totalPx = qrSize * scale;
             int quietZone = 28;
             int startX = 960 - (totalPx / 2);
-            int startY = 560 - (totalPx / 2);
+            int startY = 555 - (totalPx / 2);
 
             SDL_Rect whiteBg = {startX - quietZone, startY - quietZone, totalPx + quietZone * 2, totalPx + quietZone * 2};
             SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
@@ -414,4 +491,3 @@ int main() {
     }
     return 0;
 }
-

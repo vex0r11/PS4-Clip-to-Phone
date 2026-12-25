@@ -32,7 +32,7 @@ int sceAppInstUtilAppInstallPkg(const char* filePath, void* reserved);
 #include "web_ui.h"
 
 std::atomic<int> g_port(8080);
-std::atomic<bool> g_pinEnabled(true);
+std::atomic<bool> g_pinEnabled(false);
 std::string g_pinCode = "1234";
 std::stringstream debugLogStream;
 std::vector<std::string> g_mediaList;
@@ -70,7 +70,7 @@ std::string getPS4IP() {
         }
         freeifaddrs(ifaddr);
     }
-    return "192.168.1.150";
+    return "192.168.1.200";
 }
 
 bool isVideoFile(std::string name) {
@@ -442,7 +442,7 @@ int main() {
 
         if (qrDirty) {
             std::string url = "http://" + baseIp + ":" + std::to_string(g_port.load());
-            if (g_pinEnabled.load()) url += "/?pin=" + g_pinCode;
+            
             ok = qrcodegen_encodeText(url.c_str(), tempBuffer, qrcode, qrcodegen_Ecc_LOW,
                                       qrcodegen_VERSION_MIN, qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true);
             qrDirty = false;

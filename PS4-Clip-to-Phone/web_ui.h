@@ -220,18 +220,49 @@ const char* HTML_INDEX = R"rawliteral(
             if (!input.files || !input.files[0]) return;
             let file = input.files[0];
             let btn = document.querySelector('.up-btn');
-            btn.innerText = '⏳ Uploading...';
-            fetch('/upload', {
-                method: 'POST',
-                headers: { 'X-Filename': file.name },
-                body: file
-            }).then(r => r.text()).then(msg => {
-                alert(msg + '\nOpen PS4 Settings -> Themes -> Select Theme -> Custom to set as Wallpaper!');
-                location.reload();
-            }).catch(() => {
-                alert('Upload failed');
+            btn.innerText = '⏳ Optimizing JPEG...';
+
+            let img = new Image();
+            let objUrl = URL.createObjectURL(file);
+            img.onload = function() {
+                let maxW = 1920, maxH = 1080;
+                let w = img.width, h = img.height;
+                if (w > maxW || h > maxH) {
+                    let ratio = Math.min(maxW / w, maxH / h);
+                    w = Math.round(w * ratio);
+                    h = Math.round(h * ratio);
+                }
+                let canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                let ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(0, 0, w, h);
+                ctx.drawImage(img, 0, 0, w, h);
+                URL.revokeObjectURL(objUrl);
+
+                canvas.toBlob(function(blob) {
+                    btn.innerText = '⏳ Uploading...';
+                    let cleanName = file.name.replace(/\.[^/.]+$/, "") + ".jpg";
+                    fetch('/upload', {
+                        method: 'POST',
+                        headers: { 'X-Filename': cleanName },
+                        body: blob
+                    }).then(r => r.text()).then(msg => {
+                        alert(msg + '\nNow open PS4 Settings -> Themes -> Select Theme -> Custom -> USB Storage Device!');
+                        location.reload();
+                    }).catch(() => {
+                        alert('Upload failed');
+                        btn.innerText = '📤 Upload Photo to PS4';
+                    });
+                }, 'image/jpeg', 0.92);
+            };
+            img.onerror = function() {
+                URL.revokeObjectURL(objUrl);
+                alert('Could not decode image format on phone');
                 btn.innerText = '📤 Upload Photo to PS4';
-            });
+            };
+            img.src = objUrl;
         }
         function updateBatchBar() {
             let chks = document.querySelectorAll('.sel-chk:checked');

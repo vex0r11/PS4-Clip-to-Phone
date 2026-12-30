@@ -43,6 +43,12 @@ const char* HTML_INDEX = R"rawliteral(
         body.light input[type="text"] { background: #fff; color: #0f172a; border-color: #cbd5e1; }
         .top-tools { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
         .theme-btn, .sort-sel { background: rgba(15,23,42,0.55); color: #fff; border: 1px solid rgba(255,255,255,0.25); padding: 6px 12px; border-radius: 99px; font-size: 12px; font-weight: bold; cursor: pointer; }
+    
+        .stats-bar { font-size: 12px; color: #cbd5e1; margin-top: 8px; font-weight: bold; }
+        body.light .stats-bar { color: #334155; }
+        .batch-bar { display: none; position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #0f172a; border: 1px solid #38bdf8; padding: 10px 18px; border-radius: 99px; gap: 12px; align-items: center; z-index: 999; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        .sel-chk { width: 18px; height: 18px; margin-right: 8px; accent-color: #38bdf8; cursor: pointer; vertical-align: middle; }
+        .up-btn { background: #10b981; color: #052e16; border: none; padding: 6px 14px; border-radius: 99px; font-size: 12px; font-weight: bold; cursor: pointer; }
     </style>
 </head>
 <body>
@@ -51,7 +57,10 @@ const char* HTML_INDEX = R"rawliteral(
         <h1>🎮 PS4-Clip-to-Phone <small>v1.2.0</small></h1>
         <p>By vex0r11 • Universal PS4 Wireless Media Hub</p>
         <span class="badge">● {{COUNT}} FILES READY</span>
-    <div class="top-tools">
+    <div class="stats-bar" id="statsBar">Calculating media...</div>
+        <div class="top-tools">
+            <button class="up-btn" onclick="document.getElementById('upFile').click()">📤 Upload Photo to PS4</button>
+            <input type="file" id="upFile" accept="image/*" style="display:none" onchange="uploadToPS4(this)">
             <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">☀️ Light Mode</button>
             <select class="sort-sel" onchange="sortCards(this.value)">
                 <option value="newest">Sort: Newest</option>
@@ -195,7 +204,84 @@ const char* HTML_INDEX = R"rawliteral(
             document.body.classList.add('light');
             setTimeout(() => { let b = document.getElementById('themeBtn'); if (b) b.innerText = '🌙 Dark Mode'; }, 50);
         }
+    
+        function updateStats() {
+            let cards = document.querySelectorAll('.card[data-idx]');
+            let vids = 0, pics = 0, totalMB = 0;
+            cards.forEach(c => {
+                if (c.getAttribute('data-type') === 'video') vids++; else pics++;
+                totalMB += parseFloat(c.getAttribute('data-size') || '0');
+            });
+            let totalStr = totalMB >= 1024 ? (totalMB / 1024).toFixed(2) + ' GB' : totalMB.toFixed(1) + ' MB';
+            let sb = document.getElementById('statsBar');
+            if (sb) sb.innerText = `🎬 ${vids} Videos  •  📸 ${pics} Photos  •  💾 ${totalStr} Total`;
+        }
+        function uploadToPS4(input) {
+            if (!input.files || !input.files[0]) return;
+            let file = input.files[0];
+            let btn = document.querySelector('.up-btn');
+            btn.innerText = '⏳ Uploading...';
+            fetch('/upload', {
+                method: 'POST',
+                headers: { 'X-Filename': file.name },
+                body: file
+            }).then(r => r.text()).then(msg => {
+                alert(msg + '\nOpen PS4 Settings -> Themes -> Select Theme -> Custom to set as Wallpaper!');
+                location.reload();
+            }).catch(() => {
+                alert('Upload failed');
+                btn.innerText = '📤 Upload Photo to PS4';
+            });
+        }
+        function updateBatchBar() {
+            let chks = document.querySelectorAll('.sel-chk:checked');
+            let bar = document.getElementById('batchBar');
+            if (chks.length > 0) {
+                bar.style.display = 'flex';
+                document.getElementById('selCount').innerText = chks.length + ' selected';
+            } else {
+                bar.style.display = 'none';
+            }
+        }
+        function clearSelection() {
+            document.querySelectorAll('.sel-chk:checked').forEach(c => c.checked = false);
+            updateBatchBar();
+        }
+        async function downloadSelected() {
+            let chks = Array.from(document.querySelectorAll('.sel-chk:checked'));
+            for (let c of chks) {
+                let id = c.value;
+                let a = document.createElement('a');
+                a.href = '/download?id=' + id;
+                a.download = '';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                await new Promise(r => setTimeout(r, 900));
+            }
+            clearSelection();
+        }
+        window.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('.card[data-idx]').forEach(c => {
+                let id = c.getAttribute('data-idx');
+                let info = c.querySelector('.name');
+                if (info) {
+                    let cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.className = 'sel-chk';
+                    cb.value = id;
+                    cb.onchange = updateBatchBar;
+                    info.prepend(cb);
+                }
+            });
+            updateStats();
+        });
     </script>
+<div class="batch-bar" id="batchBar">
+        <span id="selCount" style="color:#fff;font-size:13px;font-weight:bold;">0 selected</span>
+        <button class="btn" onclick="downloadSelected()">⬇️ Download Selected</button>
+        <button class="btn btn-del" onclick="clearSelection()">✕</button>
+    </div>
 </body>
 </html>
 )rawliteral";

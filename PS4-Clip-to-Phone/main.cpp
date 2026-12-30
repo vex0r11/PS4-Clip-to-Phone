@@ -70,7 +70,7 @@ std::string getPS4IP() {
         }
         freeifaddrs(ifaddr);
     }
-    return "192.168.1.200";
+    return "192.168.2.00";
 }
 
 bool isVideoFile(std::string name) {
@@ -269,6 +269,56 @@ void handleRenameById(int client, int id, const std::string& rawName) {
     send(client, res.c_str(), res.size(), 0);
 }
 
+
+void handlePhotoUpload(int client, const char* initBuf, int initLen) {
+    std::string hdr(initBuf, initLen);
+    size_t hdrEnd = hdr.find("\r\n\r\n");
+    if (hdrEnd == std::string::npos) return;
+
+    size_t clPos = hdr.find("Content-Length:");
+    if (clPos == std::string::npos) clPos = hdr.find("content-length:");
+    long totalLen = (clPos != std::string::npos) ? atol(hdr.c_str() + clPos + 15) : 0;
+
+    std::string fn = "PS4_Wallpaper_" + std::to_string(time(nullptr)) + ".jpg";
+    size_t fnPos = hdr.find("X-Filename:");
+    if (fnPos == std::string::npos) fnPos = hdr.find("x-filename:");
+    if (fnPos != std::string::npos) {
+        size_t eol = hdr.find("\r\n", fnPos);
+        std::string rawFn = hdr.substr(fnPos + 11, eol - (fnPos + 11));
+        while (!rawFn.empty() && rawFn[0] == ' ') rawFn.erase(0, 1);
+        for (char& c : rawFn) if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"') c = '_';
+        if (!rawFn.empty()) fn = rawFn;
+    }
+
+    mkdir("/user/av_contents/photo/PS4_Uploads", 0777);
+    std::string outPath = "/user/av_contents/photo/PS4_Uploads/" + fn;
+    FILE* out = fopen(outPath.c_str(), "wb");
+    if (!out) {
+        outPath = "/user/av_contents/photo/" + fn;
+        out = fopen(outPath.c_str(), "wb");
+    }
+
+    long written = 0;
+    int bodyStart = (int)hdrEnd + 4;
+    if (out && initLen > bodyStart) {
+        fwrite(initBuf + bodyStart, 1, initLen - bodyStart, out);
+        written += (initLen - bodyStart);
+    }
+
+    char chunk[16384];
+    while (written < totalLen) {
+        int r = recv(client, chunk, sizeof(chunk), 0);
+        if (r <= 0) break;
+        if (out) fwrite(chunk, 1, r, out);
+        written += r;
+    }
+    if (out) fclose(out);
+
+    std::string msg = "Uploaded " + fn + " to PS4 Capture Gallery!";
+    std::string res = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(msg.size()) + "\r\nConnection: close\r\n\r\n" + msg;
+    send(client, res.c_str(), res.size(), 0);
+}
+
 void handleClient(int client) {
     char tempPeek[2048] = {0};
     int peekLen = recv(client, tempPeek, sizeof(tempPeek) - 1, MSG_PEEK);
@@ -298,7 +348,9 @@ void handleClient(int client) {
     if (nRead <= 0) { close(client); return; }
     std::string req(buffer, nRead);
 
-    if (req.find("POST /auto_update") != std::string::npos) {
+    if (req.find("POST /upload") != std::string::npos) {
+        handlePhotoUpload(client, buffer, nRead);
+    } else if (req.find("POST /auto_update") != std::string::npos) {
         handleAutoUpdate(client, buffer, nRead);
     } else if (req.find("GET /download?id=") != std::string::npos) {
         int id = atoi(req.c_str() + req.find("id=") + 3);
@@ -420,10 +472,11 @@ int main() {
     bool ok = false;
 
     SDL_Init(SDL_INIT_VIDEO);
-    SDL_Window* window = SDL_CreateWindow("PS4-Clip-to-Phone v1.20", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1920, 1080, SDL_WINDOW_FULLSCREEN);
+    SDL_Window* window = SDL_CreateWindow("PS4-Clip-to-Phone v2.0", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1920, 1080, SDL_WINDOW_FULLSCREEN);
     SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
 
     uint32_t prevButtons = 0;
+    int tvTheme = 0;
 
     while (true) {
         OrbisPadData padData{};
@@ -433,6 +486,7 @@ int main() {
                 g_port.store(g_port.load() == 8080 ? 8090 : 8080);
                 qrDirty = true;
             }
+            if (pressed & 0x00002000) { tvTheme = (tvTheme + 1) % 3; }
             if (pressed & 0x00008000) { // SQUARE -> PIN ON/OFF
                 g_pinEnabled.store(!g_pinEnabled.load());
                 qrDirty = true;
@@ -448,7 +502,9 @@ int main() {
             qrDirty = false;
         }
 
-        SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
+        if (tvTheme == 0) SDL_SetRenderDrawColor(renderer, 9, 13, 22, 255);
+        else if (tvTheme == 1) SDL_SetRenderDrawColor(renderer, 10, 28, 66, 255);
+        else SDL_SetRenderDrawColor(renderer, 36, 26, 8, 255);
         SDL_RenderClear(renderer);
 
         SDL_Rect box = {410, 180, 1100, 720};

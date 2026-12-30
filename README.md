@@ -37,9 +37,6 @@ PS4-Clip-to-Phone is a lightweight, open-source PS4 homebrew application that al
  ## 👤 Author & Community
 
 * **vex0r11** — [GitHub Profile](https://github.com)
-* **Discord Server:** Join our [Discord Community](https://discord.gg/YSTtA4YYv) for support, updates, and upcoming PS4 homebrew projects!
-
-
 ⚠️ Disclaimer
 
 This software is intended for personal and educational use on jailbroken PlayStation 4 consoles running custom firmware/payloads such as GoldHEN.

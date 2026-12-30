@@ -273,13 +273,22 @@ void handleRenameById(int client, int id, const std::string& rawName) {
 void handlePhotoUpload(int client, const char* initBuf, int initLen) {
     std::string hdr(initBuf, initLen);
     size_t hdrEnd = hdr.find("\r\n\r\n");
+    int extraHdrLen = 0;
+    char extraBuf[4096];
+    while (hdrEnd == std::string::npos && extraHdrLen < 4000) {
+        int r = recv(client, extraBuf + extraHdrLen, 4000 - extraHdrLen, 0);
+        if (r <= 0) break;
+        extraHdrLen += r;
+        hdr.append(extraBuf + extraHdrLen - r, r);
+        hdrEnd = hdr.find("\r\n\r\n");
+    }
     if (hdrEnd == std::string::npos) return;
 
     size_t clPos = hdr.find("Content-Length:");
     if (clPos == std::string::npos) clPos = hdr.find("content-length:");
     long totalLen = (clPos != std::string::npos) ? atol(hdr.c_str() + clPos + 15) : 0;
 
-    std::string fn = "PS4_Wallpaper_" + std::to_string(time(nullptr)) + ".jpg";
+    std::string fn = "PS4_Wall_" + std::to_string(time(nullptr)) + ".jpg";
     size_t fnPos = hdr.find("X-Filename:");
     if (fnPos == std::string::npos) fnPos = hdr.find("x-filename:");
     if (fnPos != std::string::npos) {
@@ -287,7 +296,11 @@ void handlePhotoUpload(int client, const char* initBuf, int initLen) {
         std::string rawFn = hdr.substr(fnPos + 11, eol - (fnPos + 11));
         while (!rawFn.empty() && rawFn[0] == ' ') rawFn.erase(0, 1);
         for (char& c : rawFn) if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"') c = '_';
-        if (!rawFn.empty()) fn = rawFn;
+        if (!rawFn.empty()) {
+            size_t dot = rawFn.find_last_of('.');
+            if (dot != std::string::npos) rawFn = rawFn.substr(0, dot) + ".jpg";
+            fn = rawFn;
+        }
     }
 
     struct stat usbSt{};
@@ -303,24 +316,29 @@ void handlePhotoUpload(int client, const char* initBuf, int initLen) {
 
     FILE* out = fopen(outPath.c_str(), "wb");
     long written = 0;
-    int bodyStart = (int)hdrEnd + 4;
-    if (out && initLen > bodyStart) {
-        fwrite(initBuf + bodyStart, 1, initLen - bodyStart, out);
-        written += (initLen - bodyStart);
+    size_t bodyStart = hdrEnd + 4;
+    if (out && hdr.size() > bodyStart) {
+        size_t firstChunk = hdr.size() - bodyStart;
+        fwrite(hdr.data() + bodyStart, 1, firstChunk, out);
+        written += (long)firstChunk;
     }
 
     char chunk[16384];
     while (written < totalLen) {
-        int r = recv(client, chunk, sizeof(chunk), 0);
+        long toRead = totalLen - written;
+        if (toRead > (long)sizeof(chunk)) toRead = sizeof(chunk);
+        int r = recv(client, chunk, (int)toRead, 0);
         if (r <= 0) break;
         if (out) fwrite(chunk, 1, r, out);
         written += r;
     }
-    if (out) fclose(out);
+    if (out) {
+        fflush(out);
+        fsync(fileno(out));
+        fclose(out);
+    }
 
-    std::string msg = hasUsb
-        ? ("Saved to USB (/IMAGES/" + fn + ")! Now go to PS4 Settings -> Themes -> Select Theme -> Custom -> USB Storage Device.")
-        : ("Saved to PS4 internal storage (/user/av_contents/photo/PS4_Uploads/" + fn + "). Plug in a USB drive to set it directly in PS4 Themes -> Custom!");
+    std::string msg = "Uploaded " + fn + " (" + std::to_string(written / 1024) + " KB) to PS4!";
     std::string res = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(msg.size()) + "\r\nConnection: close\r\n\r\n" + msg;
     send(client, res.c_str(), res.size(), 0);
 }

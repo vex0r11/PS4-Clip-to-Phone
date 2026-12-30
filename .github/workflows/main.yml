@@ -29,7 +29,7 @@ jobs:
             cp "$SDL_SAMPLE/Makefile" Makefile
             cp -rn "$SDL_SAMPLE/sce_module/"* sce_module/ 2>/dev/null || true
           fi
-          sed -i 's/OpenOrbis SDL2 Sample/PS4-Clip-to-Phone/g' Makefile
+          sed -i 's/PS4-Clip-to-Phone v2.0/PS4-Clip-to-Phone/g' Makefile
           sed -i 's/OpenOrbis Sample/PS4-Clip-to-Phone/g' Makefile
           sed -i 's/Hello World/PS4-Clip-to-Phone/g' Makefile
           sed -i 's/BREW000[0-9]*/CLIP00001/g' Makefile
@@ -44,7 +44,7 @@ jobs:
             clang --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include" -c "$f" -o "PS4-Clip-to-Phone/x64/Debug/$(basename "$f" .c).o"
           done
           make
-          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo TITLE --type Utf8 --maxsize 128 --value "PS4-Clip-to-Phone"
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo TITLE --type Utf8 --maxsize 128 --value "PS4-Clip-to-Phone v2.0"
           "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo APP_VER --type Utf8 --maxsize 8 --value "02.00"
           "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo VERSION --type Utf8 --maxsize 8 --value "02.00"
           "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_build pkg.gp4 .

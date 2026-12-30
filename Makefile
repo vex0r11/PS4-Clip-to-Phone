@@ -35,7 +35,7 @@ jobs:
             clang --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include" -c "$f" -o "PS4-Clip-to-Phone/x64/Debug/$(basename "$f" .c).o"
           done
           make
-          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo TITLE --type Utf8 --maxsize 128 --value "PS4-Clip-to-Phone"
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo TITLE --type Utf8 --maxsize 128 --value "PS4-Clip-to-Phone v2.0"
           "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo APP_VER --type Utf8 --maxsize 8 --value "02.00"
           "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" sfo_setentry sce_sys/param.sfo VERSION --type Utf8 --maxsize 8 --value "02.00"
           "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_build pkg.gp4 .

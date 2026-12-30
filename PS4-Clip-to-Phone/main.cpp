@@ -290,14 +290,18 @@ void handlePhotoUpload(int client, const char* initBuf, int initLen) {
         if (!rawFn.empty()) fn = rawFn;
     }
 
-    mkdir("/user/av_contents/photo/PS4_Uploads", 0777);
-    std::string outPath = "/user/av_contents/photo/PS4_Uploads/" + fn;
-    FILE* out = fopen(outPath.c_str(), "wb");
-    if (!out) {
-        outPath = "/user/av_contents/photo/" + fn;
-        out = fopen(outPath.c_str(), "wb");
+    struct stat usbSt{};
+    bool hasUsb = (stat("/mnt/usb0", &usbSt) == 0);
+    std::string outPath;
+    if (hasUsb) {
+        mkdir("/mnt/usb0/IMAGES", 0777);
+        outPath = "/mnt/usb0/IMAGES/" + fn;
+    } else {
+        mkdir("/user/av_contents/photo/PS4_Uploads", 0777);
+        outPath = "/user/av_contents/photo/PS4_Uploads/" + fn;
     }
 
+    FILE* out = fopen(outPath.c_str(), "wb");
     long written = 0;
     int bodyStart = (int)hdrEnd + 4;
     if (out && initLen > bodyStart) {
@@ -314,7 +318,9 @@ void handlePhotoUpload(int client, const char* initBuf, int initLen) {
     }
     if (out) fclose(out);
 
-    std::string msg = "Uploaded " + fn + " to PS4 Capture Gallery!";
+    std::string msg = hasUsb
+        ? ("Saved to USB (/IMAGES/" + fn + ")! Now go to PS4 Settings -> Themes -> Select Theme -> Custom -> USB Storage Device.")
+        : ("Saved to PS4 internal storage (/user/av_contents/photo/PS4_Uploads/" + fn + "). Plug in a USB drive to set it directly in PS4 Themes -> Custom!");
     std::string res = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(msg.size()) + "\r\nConnection: close\r\n\r\n" + msg;
     send(client, res.c_str(), res.size(), 0);
 }

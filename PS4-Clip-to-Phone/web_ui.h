@@ -50,6 +50,10 @@ const char* HTML_INDEX = R"rawliteral(
         .sel-chk { width: 18px; height: 18px; margin-right: 8px; accent-color: #38bdf8; cursor: pointer; vertical-align: middle; }
         .up-btn { background: #10b981; color: #052e16; border: none; padding: 6px 14px; border-radius: 99px; font-size: 12px; font-weight: bold; cursor: pointer; }
     .btn-shr { background: #0ea5e9; color: #fff; }
+    
+        .lb-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 9999; flex-direction: column; justify-content: center; align-items: center; padding: 16px; }
+        .lb-modal img, .lb-modal video { max-width: 100%; max-height: 82vh; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); }
+        .lb-close { position: absolute; top: 18px; right: 20px; background: #ef4444; color: #fff; border: none; padding: 10px 18px; border-radius: 99px; font-weight: bold; font-size: 14px; cursor: pointer; }
     </style>
 </head>
 <body>
@@ -205,6 +209,23 @@ const char* HTML_INDEX = R"rawliteral(
         }
     
         
+        
+        function openFull(id, fn, isVid) {
+            let m = document.getElementById('lbModal');
+            let c = document.getElementById('lbContent');
+            if (isVid) {
+                c.innerHTML = `<video src="/stream?id=${id}" controls autoplay playsinline></video>`;
+            } else {
+                c.innerHTML = `<img src="/download?id=${id}" alt="${fn}">`;
+            }
+            m.style.display = 'flex';
+        }
+        function closeFull() {
+            let m = document.getElementById('lbModal');
+            document.getElementById('lbContent').innerHTML = '';
+            m.style.display = 'none';
+        }
+
         async function shareItem(id, fn, isVid) {
             let btn = event.target;
             let orig = btn.innerText;
@@ -333,6 +354,10 @@ const char* HTML_INDEX = R"rawliteral(
         <span id="selCount" style="color:#fff;font-size:13px;font-weight:bold;">0 selected</span>
         <button class="btn" onclick="downloadSelected()">⬇️ Download Selected</button>
         <button class="btn btn-del" onclick="clearSelection()">✕</button>
+    </div>
+<div class="lb-modal" id="lbModal">
+        <button class="lb-close" onclick="closeFull()">✕ Close</button>
+        <div id="lbContent"></div>
     </div>
 </body>
 </html>

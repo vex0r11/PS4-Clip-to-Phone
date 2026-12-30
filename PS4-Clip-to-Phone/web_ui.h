@@ -49,6 +49,7 @@ const char* HTML_INDEX = R"rawliteral(
         .batch-bar { display: none; position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #0f172a; border: 1px solid #38bdf8; padding: 10px 18px; border-radius: 99px; gap: 12px; align-items: center; z-index: 999; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
         .sel-chk { width: 18px; height: 18px; margin-right: 8px; accent-color: #38bdf8; cursor: pointer; vertical-align: middle; }
         .up-btn { background: #10b981; color: #052e16; border: none; padding: 6px 14px; border-radius: 99px; font-size: 12px; font-weight: bold; cursor: pointer; }
+    .btn-shr { background: #0ea5e9; color: #fff; }
     </style>
 </head>
 <body>
@@ -59,8 +60,6 @@ const char* HTML_INDEX = R"rawliteral(
         <span class="badge">● {{COUNT}} FILES READY</span>
     <div class="stats-bar" id="statsBar">Calculating media...</div>
         <div class="top-tools">
-            <button class="up-btn" onclick="document.getElementById('upFile').click()">📤 Upload Photo to PS4</button>
-            <input type="file" id="upFile" accept="image/*" style="display:none" onchange="uploadToPS4(this)">
             <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">☀️ Light Mode</button>
             <select class="sort-sel" onchange="sortCards(this.value)">
                 <option value="newest">Sort: Newest</option>
@@ -205,6 +204,28 @@ const char* HTML_INDEX = R"rawliteral(
             setTimeout(() => { let b = document.getElementById('themeBtn'); if (b) b.innerText = '🌙 Dark Mode'; }, 50);
         }
     
+        
+        async function shareItem(id, fn, isVid) {
+            let btn = event.target;
+            let orig = btn.innerText;
+            btn.innerText = '⏳...';
+            try {
+                let res = await fetch('/download?id=' + id);
+                let blob = await res.blob();
+                let mime = isVid ? 'video/mp4' : 'image/jpeg';
+                let file = new File([blob], fn, { type: mime });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], title: fn });
+                } else {
+                    let a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = fn;
+                    a.click();
+                }
+            } catch (e) {}
+            btn.innerText = orig;
+        }
+
         function updateStats() {
             let cards = document.querySelectorAll('.card[data-idx]');
             let vids = 0, pics = 0, totalMB = 0;

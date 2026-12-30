@@ -419,6 +419,7 @@ void handleClient(int client) {
             cards += "<div class='top-row'><div class='info'><div class='name'><span class='star-btn' onclick=\"toggleFav('" + fn + "',this)\">☆</span> " + fn + "</div><div class='meta'>" + (isVid ? "🎬 VIDEO • " : "📸 PHOTO • ") + sizeStr + "</div></div>";
             cards += "<div class='actions'><button class='btn btn-prev' onclick=\"togglePreview(" + idStr + "," + (isVid ? "true" : "false") + ")\">Preview</button>";
             cards += "<a class='btn' href='/download?id=" + idStr + "'>Download</a>";
+            cards += "<button class='btn btn-shr' onclick=\"shareItem(" + idStr + ",'" + fn + "'," + (isVid ? "true" : "false") + ")\">Share</button>";
             cards += "<button class='btn btn-ren' onclick=\"renameItem(" + idStr + ",'" + fn + "')\">Rename</button>";
             cards += "<button class='btn btn-del' onclick=\"deleteItem(" + idStr + ",'" + fn + "')\">Delete</button></div></div>";
             cards += "<div class='preview-box' id='prev-" + idStr + "'></div></div>";

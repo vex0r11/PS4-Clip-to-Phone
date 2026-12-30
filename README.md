@@ -1,42 +1,21 @@
- 🎮 PS4-Clip-to-Phone
+# 🎮 PS4-Clip-to-Phone (v2.0)
 
-Created by vex0r11
-PS4-Clip-to-Phone is a lightweight, open-source PS4 homebrew application that allows you to transfer your gameplay video clips (.mp4) and screenshots (.jpg/.png) directly from a jailbroken PlayStation 4 to your iPhone or Android smartphone over local Wi-Fi — no PSN account, no USB drive, and no PC required.
+Created by **vex0r11** — A fast, open-source PS4 homebrew app to transfer, stream, manage, and upload media between your jailbroken PS4 (`5.05` – `14.05+`, tested on `14.02`) and your smartphone over local Wi-Fi.
 
-✨ Features
+## ✨ Features in v2.0
+- **📤 Upload Wallpaper to PS4:** Send photos directly from your iPhone/Android gallery to PS4 Capture Gallery (`/user/av_contents/photo`) to set as a custom PS4 theme/wallpaper.
+- **☑️ Batch Download:** Select multiple clips and screenshots at once and download them automatically with one tap.
+- **🎬 Watch, Rename, Favorite (★) & Delete:** Stream `.mp4` videos inline with seeking, star your favorite captures, rename files, or delete old clips directly from your phone.
+- **🌙 Dark / Light Mode & Smart Sorting:** Switch themes (`☀️ / 🌙`) and sort media by Newest, Oldest, Largest, or Smallest.
+- **🎮 DualSense / DualShock 4 Controls:**
+  - **`△` (Triangle):** Switch server ports between `8080` and `8090` with instant QR update.
+  - **`O` (Circle):** Cycle TV screen background themes.
+  - **`□` (Square):** Toggle optional 4-digit PIN protection.
 
-• Automatic IP Detection: Automatically detects your PS4's local network IP address (Wi-Fi or LAN) using sceNetCtl.
-• Instant TV QR Code: Generates a high-contrast QR Code directly on your TV screen (http://<PS4-IP>:8080). Simply point your phone's camera at the TV to open the transfer page in Safari or Chrome.
-• Fast Local Transfer: Hosts a built-in HTTP server directly on the PS4 to stream and download full-resolution clips and screenshots at local Wi-Fi speeds.
-• Clean Mobile Web UI: Browse, search, and select individual video clips or screenshots to save straight to your phone's gallery.
-• 100% Offline & Plug-and-Play: Works on any jailbroken PS4 firmware (e.g., 9.00, 11.00+) with GoldHEN.
+## 📥 Installation & Usage
+1. Download `PS4-Clip-to-Phone.pkg` from **[Releases (Latest)](https://github.com)**.
+2. Install via **GoldHEN -> Package Installer** on your PS4.
+3. Open **PS4-Clip-to-Phone** on your PS4 and scan the TV QR code (or visit `http://<PS4-IP>:8080` on your phone).
 
-🛠️ How It Works
-
-1. Sandbox Escape (libjbc): Upon launch, the app safely escapes the PS4 application sandbox to gain read access to the system's media directories (/user/av_contents/photo and /user/av_contents/video) as well as connected USB drives (/mnt/usb0).
-2. Network Discovery & QR Generation: It queries the PS4 network interface for its local IP address, builds the local server URL (http://<PS4-IP>:8080), and renders an ISO-standard QR Code on screen using SDL2.
-3. Embedded HTTP File Server: A background thread runs a lightweight C++ socket server on port 8080 that dynamically scans your media folders, serves a responsive web interface to your phone, and streams selected .mp4 / .jpg / .png files directly to your mobile browser.
-
-📥 Installation & Usage
-
-1. Download the latest PS4-Clip-to-Phone.pkg from the Releases section.
-2. Copy the .pkg file to the root of a USB drive (exFAT/FAT32) or send it via Remote Package Installer.
-3. Enable GoldHEN on your PS4, go to GoldHEN -> Package Installer, and install PS4-Clip-to-Phone.pkg.
-4. Make sure your PS4 and smartphone are connected to the same Wi-Fi network.
-5. Launch PS4-Clip-to-Phone from the PS4 home screen.
-6. Point your smartphone camera at the QR Code displayed on your TV screen and tap the link to open it in Safari or Chrome.
-7. Tap Download next to any clip or screenshot to save it directly to your phone!
-
-🧰 Built With
-
-• OpenOrbis PS4 Toolchain (C++ / LLVM)
-• SDL2 (On-screen rendering)
-• ps4-libjbc (Sandbox escape & filesystem access)
-• Nayuki QR Code Generator (Offline QR rendering)
-
- ## 👤 Author & Community
-
-* **vex0r11** — [GitHub Profile](https://github.com)
-⚠️ Disclaimer
-
-This software is intended for personal and educational use on jailbroken PlayStation 4 consoles running custom firmware/payloads such as GoldHEN.
+---
+*Developed by [vex0r11](https://github.com)*
